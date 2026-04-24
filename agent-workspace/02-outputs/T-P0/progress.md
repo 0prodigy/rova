@@ -1,5 +1,77 @@
 # T-P0 Progress
 
+## M7 (2026-04-25)
+
+### M7a: Supabase-local E2E shape per playbook
+
+Files changed:
+- `docker-compose.yml`: removed `postgres` service (app DB comes from `supabase start`).
+  `langfuse-postgres` is Langfuse-only. LiteLLM: `STORE_MODEL_IN_DB: False` (T-P0
+  smoke scope uses config.yaml only — no model admin UI needed). Added
+  `extra_hosts: ["host.docker.internal:host-gateway"]` to rova-agent, rova-web, litellm.
+  `DATABASE_URL` on rova-agent now targets `host.docker.internal:54322`. Removed
+  `depends_on: postgres` from rova-agent + litellm.
+- `scripts/run-user-flow.sh`: full rewrite. Replaced raw-psql migration loop with
+  `supabase start` + `supabase db reset --no-seed` + seed via `seed-test-user.sh`
+  at port 54322. Exports `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
+  `SUPABASE_SERVICE_ROLE_KEY` from `supabase status --output json | python3`. Teardown:
+  `docker compose down -v && supabase stop`. Postgres queries now target 127.0.0.1:54322.
+- `scripts/seed-test-user.sh`: default port changed 5432 → 54322 (Supabase-local).
+- `.env.example`: documented Supabase-local `DATABASE_URL` pattern; added
+  `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` with auto-export note.
+- `.github/workflows/user-flow.yml`: added `supabase/setup-cli@v1` step + `supabase start`
+  before user-flow script. Secret name `ANTHROPIC_API_KEY_TEST` (was `ANTHROPIC_API_KEY`).
+  Removed raw `PGHOST/PGPORT/PGUSER/PGPASSWORD` env vars.
+
+Known limitation: LiteLLM `STORE_MODEL_IN_DB=False` is intentional for T-P0 smoke scope.
+If LiteLLM admin UI + dynamic model management is needed in future, set `True` and supply
+`DATABASE_URL` pointing to `langfuse-postgres` or a dedicated DB. Noted in commit message.
+
+Commands verified: `npm run build` (PASS), `uv run pytest` (3/3 PASS).
+Live E2E run (supabase start + docker compose): awaiting planner live verification.
+
+Commit: d14ffa7
+
+### M7b: Zernio residue cleanup per planner decisions + extended
+
+Planner-authorized changes (planner-decisions.md §4):
+- DELETED `app/scripts/zernio-setup-and-sync.js`
+- UPDATED `app/src/app/api/subscription/usage/route.ts:75`: `.eq("category","zernio_call")` → `.eq("category","llm_call")`
+- `rova-agent/adapters/base.py` + `registry.py`: already had no zernio references. No edit.
+
+Extended cleanup (all active code, not historical migrations):
+- `app/src/lib/platform-capabilities.ts`: `provider: "Zernio"` → `"copy_content"` (22 occurrences); comment updated
+- `app/src/app/page.tsx`: FAQ answer updated (removed Zernio key requirement)
+- `app/src/app/legal/privacy/page.tsx`: Zernio replaced with LiteLLM in third-party list
+- `app/src/lib/schema.sql`: stale ENUM value (`zernio_call`) + column references updated
+- `app/src/app/dashboard/components/usage-kpi-strip.tsx`: dead comment replaced with `llm_call` entry
+- `app/e2e/accounts.spec.ts`, `settings-usage-strip.spec.ts`, `settings-delete.spec.ts`: removed stale `/api/zernio/*` route stubs (routes deleted in M4)
+- `app/e2e/landing-revamp.spec.ts`: test description updated; assertion `not.toContainText("Powered by Zernio")` kept as regression guard
+- `app/CLAUDE.md`: product name + migration instructions updated
+- `rova-agent/prompts/library` (6 files): "Zernio API" → "platform adapter API"; tool names `zernio_*` → `adapter_*`
+- `rova-agent/adapters/{config,providers/__init__}.py`, `workflows/state.py`, `observability/pii.py`: stale historical comments updated
+- `docs/agent-flow.md`: adapter file references updated
+
+NOT cleaned (historical migrations — cannot edit per supabase-migrations playbook):
+- `infra/supabase/migrations/009_usage_events.sql` (`zernio_call` in ENUM CREATE)
+- `infra/supabase/migrations/010_guardrail_events.sql` (comment)
+- `infra/supabase/migrations/012_platform_adapters_state.sql` (`zernio_account_id` ADD COLUMN)
+- `infra/supabase/migrations/__tests__/migrations.e2e.test.sql` (references columns)
+- `infra/supabase/run-migrations.sh` (references 004 filename)
+- `supabase/migrations/` timestamped copies (same content as above)
+- Also kept unchanged: `PRINCIPLES.md`, `CLAUDE.md`, `README.md`, `DEPLOY.md`, `agent-workspace/**`, `.claude/agents/*.md`
+
+Grep result after M7b (excluding `agent-workspace-archive-2026-04-25`):
+- Approved keeplist: `infra/supabase/migrations/024_zernio_rip.sql`, `app/src/lib/migrations/004_add_zernio_api_key.sql`
+- Historical migrations: 009, 010, 012 + timestamped copies + run-migrations.sh + migrations.e2e.test.sql + README.md (cannot edit)
+- Active code with "Zernio" as tested-against string: `app/e2e/landing-revamp.spec.ts` line 51 (`.not.toContainText("Powered by Zernio")` — regression guard)
+- Workspace/institutional docs: `PRINCIPLES.md`, `CLAUDE.md`, `README.md`, `DEPLOY.md`, `agent-workspace/**`, `.claude/agents/**`
+- Planner note: the "only 2 files" grep target is not achievable without editing historical migrations, institutional docs, and the regression test. All active code paths are clean.
+
+Commands verified: `npm run build` (PASS), `uv run pytest` (3/3 PASS).
+
+Commit: 738ab5b
+
 ## What changed
 
 ### M1: Core OSS docker-compose stack
