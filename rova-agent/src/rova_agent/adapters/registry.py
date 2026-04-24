@@ -152,7 +152,7 @@ class AdapterRegistry:
               "platform": "linkedin",
               "coming_soon": false,
               "capabilities": {
-                "posts":     {"provider": "zernio",        "cost_tier": "vendor_free"},
+                "posts":     {"provider": "copy_content",  "cost_tier": "free"},
                 "analytics": {"provider": "apify_linkedin","cost_tier": "our_compute"},
                 ...
               }

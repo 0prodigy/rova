@@ -143,14 +143,15 @@ class PermanentPlatformError(AdapterError):
 
 class PaidEndpointForbidden(AdapterError):
     """
-    A Zernio paid endpoint was attempted without an ADR approving it.
+    A paid platform endpoint was attempted without an ADR approving it.
 
-    Per ADR-006 §fallback: writes a guardrail_events row category='policy' severity='block'.
+    Per ADR-006 §fallback and ADR-021: paid vendor endpoints are never on
+    the required path. File an ADR with cost modelling before enabling.
     """
 
     def __init__(self, endpoint: str) -> None:
         self.endpoint = endpoint
         super().__init__(
-            f"Paid Zernio endpoint '{endpoint}' is forbidden by ADR-006. "
+            f"Paid endpoint '{endpoint}' is forbidden by ADR-006/ADR-021. "
             "File an ADR with cost modelling before using paid analytics."
         )

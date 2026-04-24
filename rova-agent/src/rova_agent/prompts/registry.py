@@ -136,30 +136,27 @@ def build_agent(
     model_id: str = "gemini-2.0-flash",
     **render_vars: Any,
 ) -> Any:
-    """Build an Agno Agent with description + instructions from the registry.
+    """Build a prompt dict for use with a LangGraph node (P2+).
+
+    T-P0: Agno removed (ADR-020). Returns a dict with prompt components so
+    LangGraph nodes can construct messages directly. Full LangGraph tool
+    integration replaces this in P2.
 
     Args:
         role: Member role name, e.g. ``"drafter"``.
         goal_slug: Goal directory name, e.g. ``"f07_linkedin_interview"``.
-        tools: List of Agno tool functions to attach.
-        storage: Agno PostgresStorage instance.
-        model_id: Gemini model id (default: gemini-2.0-flash).
+        tools: Reserved for P2+ LangGraph tool list.
+        storage: Reserved for P2+ checkpointer reference.
+        model_id: Reserved for P2+ model selection.
         **render_vars: Variables to pass to render().
 
     Returns:
-        An ``agno.agent.Agent`` instance with description and instructions set.
+        A dict with keys: name, description, instructions (rendered body).
 
     Raises:
         KeyError: If the prompt id is not in the registry.
         ValueError: If required variables are missing.
-        ImportError: If agno is not installed.
     """
-    try:
-        from agno.agent import Agent  # type: ignore[import]
-        from agno.models.google import Gemini  # type: ignore[import]
-    except ImportError as e:
-        raise ImportError("agno must be installed: pip install agno") from e
-
     prompt_id = f"goals/{goal_slug}/{role}"
     record = _REGISTRY.get(prompt_id)
     if record is None:
@@ -170,13 +167,10 @@ def build_agent(
 
     instructions_body = record.render(**render_vars) + terse_suffix
 
-    return Agent(
-        name=f"{goal_slug}/{role}",
-        description=record.description,
-        model=Gemini(id=model_id),
-        instructions=instructions_body,
-        tools=tools,
-        storage=storage,
-        show_tool_calls=False,
-        markdown=False,
-    )
+    return {
+        "name": f"{goal_slug}/{role}",
+        "description": record.description,
+        "instructions": instructions_body,
+        "tools": tools,
+        "model_id": model_id,
+    }

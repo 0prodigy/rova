@@ -39,13 +39,12 @@ import structlog
 
 from rova_agent.tools.common import TOOL_HOOKS, assert_user_id
 
-try:
-    from agno.tools import tool  # type: ignore[import-untyped]
-except ImportError:
-    def tool(**_kw):  # type: ignore[misc]
-        def _decorator(fn):
-            return fn
-        return _decorator
+# T-P0: agno removed (ADR-020). tool() is a no-op decorator; P2+ will replace
+# with LangGraph tool integration.
+def tool(**_kw):  # type: ignore[misc]
+    def _decorator(fn):
+        return fn
+    return _decorator
 
 logger = structlog.get_logger(__name__)
 

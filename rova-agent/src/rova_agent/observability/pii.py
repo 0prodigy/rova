@@ -20,7 +20,7 @@ SENSITIVE_KEYS: frozenset[str] = frozenset(
         "access_token",
         "refresh_token",
         "api_key",
-        "zernio_api_key",
+        "platform_api_key",  # T-P0: replaces zernio_api_key (ADR-021)
         "supabase_service_role_key",
         "password",
         "secret",

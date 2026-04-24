@@ -2,7 +2,7 @@
 LinkedInApifyAnalyticsProvider — public LinkedIn profile analytics via Apify.
 
 Primary analytics provider for LinkedIn (ADR-006).
-Zernio's getLinkedInAggregateAnalytics is a paid endpoint — NEVER used here.
+Vendor paid analytics endpoints are NEVER used here (ADR-021, ADR-022).
 
 Architecture:
   1. Check Supabase cache table platform_adapters_state for (account_id, window).
