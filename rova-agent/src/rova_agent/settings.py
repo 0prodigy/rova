@@ -1,5 +1,6 @@
 """
 Env-var-driven settings via pydantic-settings.
+T-P0: Updated for LangGraph + LiteLLM architecture (ADR-020, ADR-024).
 Missing required vars at boot = fast-fail with clear error.
 """
 
@@ -12,86 +13,79 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(".env", ".env.local"),
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
     )
 
-    # ── Supabase ───────────────────────────────────────────────────────────
-    # Direct postgres:// URL for asyncpg / Agno storage (not pgbouncer)
-    SUPABASE_DB_URL: str = Field(
-        ...,
-        description="Direct postgres:// connection string to Supabase (port 5432, not pooler)",
-        examples=["postgresql://postgres:<password>@db.<ref>.supabase.co:5432/postgres"],
+    # ── Postgres (direct connection for asyncpg + LangGraph checkpointer) ──
+    # In docker-compose: DATABASE_URL is set from postgres service.
+    # In Supabase cloud: use session-pooler (port 5432), NOT transaction pooler (6543).
+    DATABASE_URL: str = Field(
+        default="postgresql://postgres:postgres@localhost:5432/rova",
+        description="Direct postgres:// connection string (not transaction-pooler port 6543)",
     )
+
+    # ── Supabase REST (for control-plane queries via supabase-py) ─────────
     SUPABASE_URL: str = Field(
-        ...,
-        description="Supabase project URL (https://<ref>.supabase.co)",
+        default="http://localhost:54321",
+        description="Supabase project URL",
     )
     SUPABASE_SERVICE_ROLE_KEY: str = Field(
-        ...,
+        default="",
         description="Supabase service-role key (bypasses RLS; server-side only)",
     )
 
-    # ── Langfuse (ADR-004) — optional for local dev; client becomes a no-op if unset
-    LANGFUSE_PUBLIC_KEY: str | None = Field(default=None, description="Langfuse project public key")
-    LANGFUSE_SECRET_KEY: str | None = Field(default=None, description="Langfuse project secret key")
-    LANGFUSE_HOST: str = Field(
-        default="https://cloud.langfuse.com",
-        description="Langfuse host URL",
+    # ── LiteLLM Gateway (ADR-024) — sole LLM egress ─────────────────────
+    LITELLM_BASE_URL: str = Field(
+        default="http://litellm:4000",
+        description="LiteLLM proxy URL (all LLM calls route through here)",
+    )
+    LITELLM_MASTER_KEY: str = Field(
+        default="sk-rova-local-master",
+        description="LiteLLM master key for admin operations",
     )
 
-    # ── OpenTelemetry — optional for local; tracer becomes a no-op if unset
+    # ── Langfuse (ADR-028) — self-hosted observability ───────────────────
+    LANGFUSE_PUBLIC_KEY: str = Field(
+        default="pk-lf-local-dev",
+        description="Langfuse project public key",
+    )
+    LANGFUSE_SECRET_KEY: str = Field(
+        default="sk-lf-local-dev",
+        description="Langfuse project secret key",
+    )
+    LANGFUSE_HOST: str = Field(
+        default="http://langfuse-web:3000",
+        description="Langfuse host URL (self-hosted default)",
+    )
+
+    # ── OpenTelemetry ─────────────────────────────────────────────────────
     OTEL_EXPORTER_OTLP_ENDPOINT: str | None = Field(
         default=None,
-        description="OTLP HTTP endpoint (e.g. https://otlp-gateway-prod-us-central-0.grafana.net/otlp)",
+        description="OTLP HTTP endpoint (optional; OTel disabled if unset)",
     )
     OTEL_EXPORTER_OTLP_HEADERS: str | None = Field(
         default=None,
         description="Comma-separated key=value headers for OTLP auth",
     )
 
-    # ── Inngest (ADR-002) — optional; in dev, inngest-cli uses its own dev keys
+    # ── Inngest ───────────────────────────────────────────────────────────
     INNGEST_SIGNING_KEY: str | None = Field(
         default=None,
-        description="Inngest signing key for webhook verification (optional in dev)",
+        description="Inngest signing key (optional in local dev)",
     )
     INNGEST_EVENT_KEY: str | None = Field(
         default=None,
-        description="Inngest event key for sending events (optional in dev)",
+        description="Inngest event key (optional in local dev)",
     )
-    INNGEST_DEV: bool = Field(default=True, description="When true, use Inngest dev mode (inngest-cli)")
-
-    # ── LLM ───────────────────────────────────────────────────────────────
-    GEMINI_API_KEY: str | None = Field(default=None, description="Google Gemini API key (primary LLM)")
-    OPENAI_API_KEY: str | None = Field(default=None, description="OpenAI API key (fallback LLM)")
-
-    # ── Zernio — global fallback when profiles.zernio_api_key is empty (local dev)
-    ZERNIO_API_KEY: str | None = Field(default=None, description="Global Zernio API key fallback")
-    OPENROUTER_API_KEY: str | None = Field(
-        default=None,
-        description="OpenRouter API key (fallback LLM routing)",
+    INNGEST_BASE_URL: str = Field(
+        default="http://inngest-dev:8288",
+        description="Inngest server base URL",
     )
 
-    # ── Discovery tools ────────────────────────────────────────────────────
-    TAVILY_API_KEY: str | None = Field(
-        default=None,
-        description="Tavily search API key",
-    )
-    FIRECRAWL_API_KEY: str | None = Field(
-        default=None,
-        description="Firecrawl scrape API key",
-    )
-
-    # ── Service security ───────────────────────────────────────────────────
-    # Optional in dev: if unset, HMAC middleware is bypassed (see security.py).
-    ROVA_AGENT_SERVICE_TOKEN: str | None = Field(
-        default=None,
-        description="Shared HMAC-SHA256 secret; Next.js signs all requests with this (optional in dev)",
-    )
-
-    # ── Runtime tuning ─────────────────────────────────────────────────────
+    # ── Runtime tuning ────────────────────────────────────────────────────
     RUN_COST_CAP_USD: float = Field(
         default=1.00,
         description="Hard per-run cost cap in USD; run pauses when exceeded",
@@ -99,22 +93,21 @@ class Settings(BaseSettings):
         le=100.0,
     )
     LOG_LEVEL: str = Field(default="INFO", description="Structlog log level")
-    ENV: str = Field(default="development", description="Environment name (development|staging|production)")
+    ENV: str = Field(
+        default="local",
+        description="Environment (local | staging | production)",
+    )
 
-    @field_validator("SUPABASE_DB_URL")
+    @field_validator("DATABASE_URL")
     @classmethod
-    def must_be_direct_postgres(cls, v: str) -> str:
+    def must_not_be_transaction_pooler(cls, v: str) -> str:
         if not (v.startswith("postgres://") or v.startswith("postgresql://")):
-            raise ValueError("SUPABASE_DB_URL must start with postgres:// or postgresql://")
-        # Block ONLY the transaction-mode pooler (port 6543, aka pgbouncer) —
-        # it breaks advisory locks used by Agno PostgresStorage.
-        # The session-mode pooler on port 5432 (Supavisor) is IPv4-friendly
-        # AND preserves session semantics including advisory locks, so accept it.
+            raise ValueError("DATABASE_URL must start with postgres:// or postgresql://")
         if ":6543" in v:
             raise ValueError(
-                "SUPABASE_DB_URL points at the transaction-mode pooler (port 6543). "
+                "DATABASE_URL points at the transaction-mode pooler (port 6543). "
                 "Use the direct URL or the session-mode pooler (port 5432). "
-                "Transaction pooler breaks Agno advisory locks."
+                "Transaction pooler breaks asyncpg prepared statements + LangGraph checkpointer."
             )
         return v
 
@@ -125,13 +118,11 @@ class Settings(BaseSettings):
             return None
         if "=" not in v:
             raise ValueError(
-                "OTEL_EXPORTER_OTLP_HEADERS must be comma-separated key=value pairs, "
-                "e.g. 'Authorization=Basic <token>'"
+                "OTEL_EXPORTER_OTLP_HEADERS must be comma-separated key=value pairs"
             )
         return v
 
     def otel_headers_dict(self) -> dict[str, str]:
-        """Parse OTEL_EXPORTER_OTLP_HEADERS into a dict for the SDK. Empty if unset."""
         result: dict[str, str] = {}
         if not self.OTEL_EXPORTER_OTLP_HEADERS:
             return result
@@ -147,9 +138,6 @@ class Settings(BaseSettings):
 
     def otel_enabled(self) -> bool:
         return bool(self.OTEL_EXPORTER_OTLP_ENDPOINT)
-
-    def inngest_prod_mode(self) -> bool:
-        return bool(self.INNGEST_SIGNING_KEY and self.INNGEST_EVENT_KEY and not self.INNGEST_DEV)
 
     def is_production(self) -> bool:
         return self.ENV == "production"

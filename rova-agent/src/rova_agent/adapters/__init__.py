@@ -16,8 +16,8 @@ Usage:
 
     registry = get_registry()
     factory = registry.get(Platform.LINKEDIN, Capability.POSTS)
-    provider = factory(user_id=user_id, zernio_account_id=account_id, pool=pool)
-    result = await provider.post(content="Hello LinkedIn", publish_now=True)
+    # P5: provider = factory(user_id=user_id, account_id=account_id, pool=pool)
+    # result = await provider.post(content="Hello LinkedIn", publish_now=True)
 """
 
 from rova_agent.adapters.base import (

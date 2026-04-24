@@ -10,7 +10,7 @@ Every call:
   3. Emits a Langfuse generation note (best-effort).
 
 Returns a GeneratedPostResult that the generic engine can enqueue for
-approval or publish directly via the Zernio adapter.
+approval or publish via a platform adapter (copy-content mode in P0; adapters in P5).
 """
 
 from __future__ import annotations
@@ -24,13 +24,11 @@ import structlog
 
 from rova_agent.tools.common import TOOL_HOOKS, assert_user_id
 
-try:
-    from agno.tools import tool  # type: ignore[import-untyped]
-except ImportError:
-    def tool(**_kw):  # type: ignore[misc]
-        def _decorator(fn):
-            return fn
-        return _decorator
+# T-P0: agno removed (ADR-020). tool() is a no-op decorator; P2+ will replace.
+def tool(**_kw):  # type: ignore[misc]
+    def _decorator(fn):
+        return fn
+    return _decorator
 
 logger = structlog.get_logger(__name__)
 

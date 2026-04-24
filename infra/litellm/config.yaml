@@ -1,0 +1,117 @@
+# ── LiteLLM Proxy Configuration — ADR-024 ────────────────────────────────────
+# Self-hosted LLM gateway with role-based routing + Langfuse callback.
+#
+# Three roles:
+#   rova-plan     → Planning/reasoning (Opus/GPT-4.1/Gemini 2.5 Pro)
+#   rova-exec     → Execution/generation (Sonnet/GPT-4.1-mini/Gemini Flash)
+#   rova-classify → Classification/safety (Haiku/Gemini Flash)
+#
+# Key principle (ADR-024, core-path invariant):
+#   Env-var expansion: if only ANTHROPIC_API_KEY is set, Anthropic models
+#   are used and other providers are skipped via router fallback on 401/5xx.
+#   Do NOT hard-fail when a provider key is absent.
+#
+# Header enforcement: every request must include
+#   x-rova-run-id, x-rova-user-id, x-rova-role
+#   Missing → 400. Unknown role → 400.
+# ─────────────────────────────────────────────────────────────────────────────
+
+general_settings:
+  master_key: ${LITELLM_MASTER_KEY}
+  # T-P0 smoke scope: no DB-backed model store. Config-file-only routing.
+  # To enable admin UI + dynamic model management, set store_model_in_db: true
+  # AND provide a valid DATABASE_URL to the litellm service.
+  store_model_in_db: false
+
+litellm_settings:
+  # Langfuse callback for every LLM call (ADR-028 §Layer-3)
+  success_callback: ["langfuse"]
+  failure_callback: ["langfuse"]
+  langfuse_host: ${LANGFUSE_HOST:-http://langfuse-web:3000}
+  langfuse_public_key: ${LANGFUSE_PUBLIC_KEY:-pk-lf-local-dev}
+  langfuse_secret_key: ${LANGFUSE_SECRET_KEY:-sk-lf-local-dev}
+
+  # Drop provider keys that are not set (prevents 401 splash at startup)
+  drop_params: true
+
+  # Retry budget per request (not infinite — bounded per PRINCIPLES.md)
+  num_retries: 2
+  request_timeout: 120
+
+router_settings:
+  routing_strategy: least-busy
+  num_retries: 2
+  retry_after: 5
+  # Cooldown a model when it returns 429 / 5xx
+  cooldown_time: 60
+  allowed_fails: 3
+
+# ── Model groups by role ──────────────────────────────────────────────────────
+model_list:
+
+  # ── rova-plan: Planning + reasoning ─────────────────────────────────────────
+  - model_name: rova-plan
+    litellm_params:
+      model: anthropic/claude-opus-4-5
+      api_key: ${ANTHROPIC_API_KEY:-}
+    model_info:
+      description: "Rova planning role — Claude Opus primary"
+
+  - model_name: rova-plan
+    litellm_params:
+      model: openai/gpt-4.1
+      api_key: ${OPENAI_API_KEY:-}
+    model_info:
+      description: "Rova planning role — GPT-4.1 fallback"
+
+  - model_name: rova-plan
+    litellm_params:
+      model: gemini/gemini-2.5-pro-latest
+      api_key: ${GEMINI_API_KEY:-}
+    model_info:
+      description: "Rova planning role — Gemini 2.5 Pro fallback"
+
+  # ── rova-exec: Execution + generation ────────────────────────────────────────
+  - model_name: rova-exec
+    litellm_params:
+      model: anthropic/claude-sonnet-4-5
+      api_key: ${ANTHROPIC_API_KEY:-}
+    model_info:
+      description: "Rova exec role — Claude Sonnet primary"
+
+  - model_name: rova-exec
+    litellm_params:
+      model: openai/gpt-4.1-mini
+      api_key: ${OPENAI_API_KEY:-}
+    model_info:
+      description: "Rova exec role — GPT-4.1-mini fallback"
+
+  - model_name: rova-exec
+    litellm_params:
+      model: gemini/gemini-2.0-flash
+      api_key: ${GEMINI_API_KEY:-}
+    model_info:
+      description: "Rova exec role — Gemini 2.0 Flash fallback"
+
+  # ── rova-classify: Classification + safety ────────────────────────────────
+  - model_name: rova-classify
+    litellm_params:
+      model: anthropic/claude-haiku-4-5
+      api_key: ${ANTHROPIC_API_KEY:-}
+    model_info:
+      description: "Rova classify role — Claude Haiku primary"
+
+  - model_name: rova-classify
+    litellm_params:
+      model: gemini/gemini-2.0-flash
+      api_key: ${GEMINI_API_KEY:-}
+    model_info:
+      description: "Rova classify role — Gemini 2.0 Flash fallback"
+
+# ── Header validation middleware ───────────────────────────────────────────────
+# Enforces: x-rova-run-id, x-rova-user-id, x-rova-role must be present
+# Returns 400 for missing headers, 400 for unknown role names.
+# Implemented as LiteLLM custom pre_call_hook — see ADR-024.
+# Note: LiteLLM v1.81.x does not support inline hook YAML; wired via env LITELLM_CUSTOM_MIDDLEWARE
+# For P0, validation is in the rova-agent client wrapper (app/src/lib/litellm.ts +
+# rova-agent/src/rova_agent/llm.py) which adds/validates headers before calling.

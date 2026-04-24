@@ -112,7 +112,8 @@ class AccountRef(BaseModel):
     account_id: str
     platform: str
     username: str
-    zernio_account_id: str | None = None
+    # T-P0: platform-specific account_id. P5 adapter_account_id replaces (ADR-021).
+    adapter_account_id: str | None = None
 
 
 class Prospect(BaseModel):
@@ -265,7 +266,7 @@ class ApprovalDecidedData(BaseModel):
 
 
 class OutcomeObservedData(BaseModel):
-    """rova/outcome.observed — emitted by Zernio webhooks or analytics polling"""
+    """rova/outcome.observed — emitted by platform webhooks or analytics polling (P5+)"""
 
     run_id: str
     action_id: str

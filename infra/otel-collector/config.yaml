@@ -1,0 +1,76 @@
+# ── OTel Collector Configuration — ADR-028 §Layer-4 ──────────────────────────
+# Receives OTLP from Next.js (rova-web), FastAPI (rova-agent), and LiteLLM.
+# Exports to Langfuse OTLP ingest endpoint (Langfuse v3 supports OTLP).
+#
+# Core-path: Langfuse self-host is the sole configured backend.
+# Opt-in: set GRAFANA_OTLP_ENDPOINT + GRAFANA_OTLP_AUTH to layer in Grafana Cloud.
+# ─────────────────────────────────────────────────────────────────────────────
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+        cors:
+          allowed_origins:
+            - "http://localhost:3000"
+            - "http://rova-web:3000"
+            - "http://localhost:8000"
+            - "http://rova-agent:8000"
+
+processors:
+  batch:
+    timeout: 5s
+    send_batch_size: 1000
+    send_batch_max_size: 10000
+
+  # Memory limiter prevents OOM under heavy trace volume
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 256
+    spike_limit_mib: 64
+
+  # Add Rova resource attributes to every span
+  resource:
+    attributes:
+      - key: service.namespace
+        value: rova
+        action: upsert
+
+exporters:
+  # Langfuse OTLP endpoint (v3 accepts standard OTLP traces)
+  otlphttp/langfuse:
+    endpoint: http://langfuse-web:3000/api/public/otel
+    headers:
+      # Langfuse OTLP uses Basic auth: base64(public_key:secret_key)
+      # The collector reads these from env so keys are not hard-coded.
+      # In docker-compose, pass LANGFUSE_OTEL_AUTH to the collector env.
+      Authorization: "Basic ${LANGFUSE_OTEL_AUTH:-cGstbGYtbG9jYWwtZGV2OnNrLWxmLWxvY2FsLWRldg==}"
+    tls:
+      insecure: true
+
+  # Debug exporter — enabled in local/dev; log every span for visibility
+  debug:
+    verbosity: basic
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, resource, batch]
+      exporters: [otlphttp/langfuse, debug]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [debug]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [debug]

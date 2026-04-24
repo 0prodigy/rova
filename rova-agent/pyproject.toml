@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "rova-agent"
-version = "0.1.0"
-description = "Rova AI agent runtime — FastAPI + Agno + Inngest + Modal"
+version = "0.2.0"
+description = "Rova AI agent runtime — FastAPI + LangGraph + Inngest"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -15,15 +15,15 @@ dependencies = [
     # Pydantic & settings
     "pydantic>=2.9,<3",
     "pydantic-settings>=2.6,<3",
-    # Agent framework (Agno 2.5 — ADR-001)
-    "agno>=2.5,<3",
-    # LLM providers (used by Agno)
-    "google-genai>=1.0,<2",
-    "openai>=2.0,<3",
-    "anthropic>=0.42,<1",
-    # LLM observability (ADR-004)
-    "langfuse>=2.60,<3",
-    "openlit>=1.33,<2",
+    # Agent framework (ADR-020: LangGraph 1.x + deepagents)
+    "langgraph>=1.0,<2.0",
+    "deepagents==0.5.3",
+    "langgraph-checkpoint-postgres==3.0.5",
+    # LLM client — goes through LiteLLM proxy (ADR-024).
+    # No direct anthropic/openai/google-genai imports in app code.
+    "openai>=1.58,<2",
+    # LLM observability (ADR-028)
+    "langfuse>=4.5,<5",
     # OpenTelemetry
     "opentelemetry-sdk>=1.30,<2",
     "opentelemetry-api>=1.30,<2",
@@ -34,42 +34,42 @@ dependencies = [
     # Database
     "asyncpg>=0.30,<1",
     "psycopg[binary]>=3.2,<4",
-    "psycopg2-binary>=2.9,<3",
+    "psycopg-pool>=3.2,<4",
     "pgvector>=0.3,<1",
-    # Durable workflows (ADR-002)
+    # Durable workflows (Inngest)
     "inngest>=0.4,<1",
     # HTTP client
     "httpx>=0.27",
     # Structured logging
     "structlog>=24.4,<26",
-    # Modal deploy
-    "modal>=0.73,<2.0",
     # Supabase client
     "supabase>=2.10,<3",
-    # Discovery tools
-    "tavily-python>=0.5,<1",
-    "firecrawl-py>=1.5,<2",
-    # Media generation (T-W5-03b) — fal.ai Python SDK for image + video.
-    # ADR-011; optional at install time since the import is lazy inside tools/media.py.
-    "fal-client>=0.5,<1",
     # Security
     "cryptography>=43,<45",
     # Prompt library
     "python-frontmatter>=1.1,<2",
     "jinja2>=3.1,<4",
-    # Agno uses SQLAlchemy for DB operations
-    "sqlalchemy>=2,<3",
 ]
 
 [project.optional-dependencies]
+modal = [
+    # Modal deploy — opt-in; not required on core path (ADR-030)
+    "modal>=0.73,<2.0",
+]
+search = [
+    # Discovery tools — P1 accelerators
+    "tavily-python>=0.5,<1",
+    "firecrawl-py>=1.5,<2",
+]
 dev = [
     "pytest==8.3.4",
     "pytest-asyncio==0.24.0",
-    "pytest-httpx>=0.30,<0.36",
-    "httpx>=0.27,<0.28",
+    "pytest-httpx>=0.35,<0.36",
+    "httpx>=0.27",
     "ruff==0.8.4",
     "pyright==1.1.390",
-    "anyio[trio]==4.7.0",
+    "anyio[trio]>=4.8.0,<5",
+    "respx>=0.21,<1",
 ]
 
 [tool.hatch.build.targets.wheel]

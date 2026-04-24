@@ -1,9 +1,6 @@
 """
-Async Postgres connection pool (direct Supabase port 5432, not pgbouncer).
-
-Rationale: asyncpg advisory locks and prepared statements require a direct
-Postgres connection. Agno's PostgresStorage also uses synchronous psycopg
-internally, but our own domain queries use asyncpg for async compatibility.
+Async Postgres connection pool for rova-agent.
+T-P0: updated to use DATABASE_URL (ADR-020 — direct postgres, not transaction pooler).
 
 Usage:
     pool = await get_pool()
@@ -31,11 +28,10 @@ async def create_pool() -> asyncpg.Pool:
     settings = get_settings()
 
     pool = await asyncpg.create_pool(
-        dsn=settings.SUPABASE_DB_URL,
+        dsn=settings.DATABASE_URL,
         min_size=2,
         max_size=10,
         command_timeout=30,
-        # Enable pgvector codec so vector columns are returned as lists
         init=_init_connection,
     )
     _pool = pool
@@ -44,12 +40,11 @@ async def create_pool() -> asyncpg.Pool:
 
 
 async def _init_connection(conn: asyncpg.Connection) -> None:
-    """Per-connection initialisation: register pgvector type codec."""
+    """Per-connection init: register pgvector codec."""
     try:
         await conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
     except Exception:
-        pass  # Extension may already exist; not our job to create it
-    # Register list<float> codec for vector columns
+        pass  # Extension may already exist
     await conn.set_type_codec(
         "vector",
         encoder=lambda v: str(v),
@@ -60,14 +55,14 @@ async def _init_connection(conn: asyncpg.Connection) -> None:
 
 
 async def get_pool() -> asyncpg.Pool:
-    """Return the pool, creating it if needed."""
+    """Return the pool, creating if needed."""
     if _pool is None:
         return await create_pool()
     return _pool
 
 
 async def close_pool() -> None:
-    """Gracefully close the connection pool. Called at shutdown."""
+    """Gracefully close the pool at shutdown."""
     global _pool
     if _pool is not None:
         await _pool.close()

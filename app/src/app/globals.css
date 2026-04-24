@@ -1,0 +1,164 @@
+@import "tailwindcss";
+@import "./handoff-styles.css";
+
+/* ---------------------------------------------------------------
+   Rova design tokens — mapped from agent-workspace/03-context/rova-designs/styles.css
+   ---------------------------------------------------------------- */
+
+@theme inline {
+  /* Map Tailwind CSS colour utilities to our CSS vars */
+  --color-background:        var(--bg-0);
+  --color-foreground:        var(--text-0);
+  --color-primary:           var(--teal);
+  --color-primary-foreground: #062018;
+  --color-muted:             var(--bg-2);
+  --color-muted-foreground:  var(--text-2);
+  --color-accent:            var(--teal-dim);
+  --color-accent-foreground: #062018;
+  --color-border:            var(--border-1);
+  --color-card:              var(--bg-2);
+  --color-card-foreground:   var(--text-0);
+  --color-success:           var(--green);
+  --color-warning:           var(--amber);
+  --color-danger:            var(--red);
+
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-display: "Fraunces", "DM Sans", serif;
+}
+
+:root {
+  /* ── Backgrounds ── */
+  --bg-0: #08090B;
+  --bg-1: #0E0F12;
+  --bg-2: #14161A;
+  --bg-3: #1B1D22;
+  --bg-4: #23262C;
+
+  /* ── Borders ── */
+  --border-1: rgba(255,255,255,0.06);
+  --border-2: rgba(255,255,255,0.10);
+  --border-3: rgba(255,255,255,0.16);
+
+  /* ── Text ── */
+  --text-0: #F5F6F8;
+  --text-1: #D6D8DD;
+  --text-2: #9AA0AA;
+  --text-3: #676C76;
+  --text-4: #3F434B;
+
+  /* ── Accents ── */
+  --teal:       #34E0BB;
+  --teal-dim:   #1FA88B;
+  --teal-glow:  rgba(52,224,187,0.16);
+  --amber:      #F4A23A;
+  --amber-dim:  #B87723;
+  --amber-glow: rgba(244,162,58,0.14);
+  --green:  #4ADE80;
+  --red:    #F87171;
+  --blue:   #7AB8FF;
+  --violet: #B69BFF;
+
+  /* ── Radii ── */
+  --radius-s:  6px;
+  --radius-m:  10px;
+  --radius-l:  14px;
+  --radius-xl: 20px;
+
+  /* ── Shadows ── */
+  --shadow-1: 0 1px 0 rgba(255,255,255,0.04) inset, 0 1px 2px rgba(0,0,0,0.4);
+  --shadow-2: 0 20px 50px -20px rgba(0,0,0,0.7), 0 1px 0 rgba(255,255,255,0.04) inset;
+}
+
+/* ---------------------------------------------------------------
+   Base
+   ---------------------------------------------------------------- */
+
+* { box-sizing: border-box; }
+
+html {
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  background: var(--bg-0);
+  color: var(--text-1);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  letter-spacing: -0.005em;
+}
+
+button  { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+input, textarea { font-family: inherit; color: inherit; }
+a { color: inherit; text-decoration: none; }
+
+/* ---------------------------------------------------------------
+   Scrollbar
+   ---------------------------------------------------------------- */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--bg-4); border-radius: 10px; border: 2px solid var(--bg-0); }
+::-webkit-scrollbar-thumb:hover { background: #2E3138; }
+
+/* ---------------------------------------------------------------
+   Focus
+   ---------------------------------------------------------------- */
+:focus-visible { outline: 1px solid var(--teal); outline-offset: 2px; }
+
+/* ---------------------------------------------------------------
+   Utility classes shared across pages
+   ---------------------------------------------------------------- */
+
+/* Gradient text  */
+.gradient-text {
+  background: linear-gradient(135deg, var(--teal), var(--teal-dim), #22d3ee);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Display / mono type utilities */
+.font-display { font-family: var(--font-display); letter-spacing: -0.02em; }
+
+/* Glass card */
+.glass {
+  background: rgba(14,15,18,0.7);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border-1);
+}
+
+/* Teal glow */
+.glow {
+  box-shadow: 0 0 20px rgba(52,224,187,0.25), 0 0 60px rgba(52,224,187,0.08);
+}
+
+/* Pulse animation for live indicators */
+@keyframes pulse-dot {
+  0%   { box-shadow: 0 0 0 0   rgba(52,224,187,0.6); transform: scale(1); }
+  70%  { box-shadow: 0 0 0 10px rgba(52,224,187,0);   transform: scale(1.15); }
+  100% { box-shadow: 0 0 0 0   rgba(52,224,187,0);   transform: scale(1); }
+}
+.pulse-dot {
+  display: inline-block;
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--teal);
+  animation: pulse-dot 2s infinite;
+}
+
+/* Stagger entrance */
+@keyframes rise { to { opacity: 1; transform: translateY(0); } }
+.stagger > * {
+  opacity: 0;
+  transform: translateY(8px);
+  animation: rise 0.6s cubic-bezier(0.22,1,0.36,1) forwards;
+}
+.stagger > *:nth-child(1) { animation-delay: 0.05s; }
+.stagger > *:nth-child(2) { animation-delay: 0.12s; }
+.stagger > *:nth-child(3) { animation-delay: 0.19s; }
+.stagger > *:nth-child(4) { animation-delay: 0.26s; }
+.stagger > *:nth-child(5) { animation-delay: 0.33s; }
+.stagger > *:nth-child(6) { animation-delay: 0.40s; }

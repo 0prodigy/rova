@@ -1,0 +1,156 @@
+# ── Envoy Egress Proxy Configuration — ADR-022 ────────────────────────────────
+# Deny-all default + allow-list for permitted outbound destinations.
+#
+# P0 allow-list (minimal for smoke goal):
+#   - litellm:4000         — LLM gateway (all agent LLM calls)
+#   - postgres:5432        — Primary database
+#   - redis:6379           — Cache + queues
+#   - langfuse-web:3000    — Observability trace ingest
+#
+# P1+ per-run allow-list overrides (ADR-022 §1):
+#   The agent sets x-rova-run-allow-list header on each request specifying
+#   additional egress targets for that run (e.g. job portals for F-07).
+#   That is deferred to the sandbox ticket — not wired in P0.
+#
+# Traffic flow:
+#   rova-agent → envoy-egress:10000 → [allowed upstream]
+#   Any destination not in the allow-list returns 403.
+# ─────────────────────────────────────────────────────────────────────────────
+
+static_resources:
+
+  listeners:
+    - name: egress_listener
+      address:
+        socket_address:
+          address: 0.0.0.0
+          port_value: 10000
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: egress_http
+                access_log:
+                  - name: envoy.access_loggers.stdout
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                route_config:
+                  name: egress_routes
+                  virtual_hosts:
+                    # ── LiteLLM gateway ────────────────────────────────────
+                    - name: litellm
+                      domains: ["litellm:4000", "litellm"]
+                      routes:
+                        - match:
+                            prefix: "/"
+                          route:
+                            cluster: litellm_cluster
+                            timeout: 120s
+
+                    # ── PostgreSQL (HTTP health only — TCP handled separately)
+                    - name: postgres
+                      domains: ["postgres:5432", "postgres"]
+                      routes:
+                        - match:
+                            prefix: "/"
+                          route:
+                            cluster: postgres_cluster
+
+                    # ── Redis ──────────────────────────────────────────────
+                    - name: redis
+                      domains: ["redis:6379", "redis"]
+                      routes:
+                        - match:
+                            prefix: "/"
+                          route:
+                            cluster: redis_cluster
+
+                    # ── Langfuse Web (trace ingest) ────────────────────────
+                    - name: langfuse_web
+                      domains: ["langfuse-web:3000", "langfuse-web"]
+                      routes:
+                        - match:
+                            prefix: "/"
+                          route:
+                            cluster: langfuse_web_cluster
+                            timeout: 30s
+
+                    # ── Catch-all DENY ─────────────────────────────────────
+                    - name: deny_all
+                      domains: ["*"]
+                      routes:
+                        - match:
+                            prefix: "/"
+                          direct_response:
+                            status: 403
+                            body:
+                              inline_string: "Egress denied: destination not in allow-list"
+
+                http_filters:
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+  clusters:
+    - name: litellm_cluster
+      connect_timeout: 5s
+      type: LOGICAL_DNS
+      dns_lookup_family: V4_ONLY
+      load_assignment:
+        cluster_name: litellm_cluster
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address:
+                      address: litellm
+                      port_value: 4000
+
+    - name: postgres_cluster
+      connect_timeout: 5s
+      type: LOGICAL_DNS
+      dns_lookup_family: V4_ONLY
+      load_assignment:
+        cluster_name: postgres_cluster
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address:
+                      address: postgres
+                      port_value: 5432
+
+    - name: redis_cluster
+      connect_timeout: 5s
+      type: LOGICAL_DNS
+      dns_lookup_family: V4_ONLY
+      load_assignment:
+        cluster_name: redis_cluster
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address:
+                      address: redis
+                      port_value: 6379
+
+    - name: langfuse_web_cluster
+      connect_timeout: 5s
+      type: LOGICAL_DNS
+      dns_lookup_family: V4_ONLY
+      load_assignment:
+        cluster_name: langfuse_web_cluster
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address:
+                      address: langfuse-web
+                      port_value: 3000
+
+admin:
+  address:
+    socket_address:
+      address: 0.0.0.0
+      port_value: 9901

@@ -43,18 +43,18 @@ jobs:
     name: Pytest (unit + integration-skip)
     runs-on: ubuntu-latest
     env:
-      # Minimal env so Settings boots in test mode
-      SUPABASE_DB_URL: "postgresql://postgres:test@localhost:5432/rova_test"
+      # Minimal env so Settings boots in test mode (T-P0: DATABASE_URL replaces SUPABASE_DB_URL)
+      DATABASE_URL: "postgresql://postgres:test@localhost:5432/rova_test"
       SUPABASE_URL: "https://test.supabase.co"
       SUPABASE_SERVICE_ROLE_KEY: "test-service-role-key"
-      LANGFUSE_PUBLIC_KEY: "pk-lf-test-public"
-      LANGFUSE_SECRET_KEY: "sk-lf-test-secret"
-      LANGFUSE_HOST: "https://cloud.langfuse.com"
+      LITELLM_BASE_URL: "http://localhost:4000"
+      LITELLM_MASTER_KEY: "sk-litellm-test"
+      LANGFUSE_PUBLIC_KEY: "pk-lf-local-dev"
+      LANGFUSE_SECRET_KEY: "sk-lf-local-dev"
+      LANGFUSE_HOST: "http://localhost:3000"
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4318"
-      OTEL_EXPORTER_OTLP_HEADERS: "Authorization=Basic dGVzdDp0ZXN0"
       INNGEST_SIGNING_KEY: "test-inngest-signing-key"
       INNGEST_EVENT_KEY: "test-inngest-event-key"
-      GEMINI_API_KEY: "test-gemini-api-key"
       ROVA_AGENT_SERVICE_TOKEN: "test-service-token-32-bytes-padded!!"
       ENV: "test"
       LOG_LEVEL: "WARNING"
@@ -93,17 +93,17 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
-      SUPABASE_DB_URL: "postgresql://postgres:test@localhost:5432/rova_test"
+      DATABASE_URL: "postgresql://postgres:test@localhost:5432/rova_test"
       SUPABASE_URL: "https://test.supabase.co"
       SUPABASE_SERVICE_ROLE_KEY: "test-service-role-key"
-      LANGFUSE_PUBLIC_KEY: "pk-lf-test-public"
-      LANGFUSE_SECRET_KEY: "sk-lf-test-secret"
-      LANGFUSE_HOST: "https://cloud.langfuse.com"
+      LITELLM_BASE_URL: "http://localhost:4000"
+      LITELLM_MASTER_KEY: "sk-litellm-test"
+      LANGFUSE_PUBLIC_KEY: "pk-lf-local-dev"
+      LANGFUSE_SECRET_KEY: "sk-lf-local-dev"
+      LANGFUSE_HOST: "http://localhost:3000"
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4318"
-      OTEL_EXPORTER_OTLP_HEADERS: "Authorization=Basic dGVzdDp0ZXN0"
       INNGEST_SIGNING_KEY: "test-inngest-signing-key"
       INNGEST_EVENT_KEY: "test-inngest-event-key"
-      GEMINI_API_KEY: "test-gemini-api-key"
       ROVA_AGENT_SERVICE_TOKEN: "test-service-token-32-bytes-padded!!"
       ENV: "test"
       LOG_LEVEL: "WARNING"

@@ -4,7 +4,7 @@ Idempotency helpers for Inngest step functions.
 Two mechanisms:
 1. correlation_id — deterministic key "{run_id}:{step_name}:{attempt}" used to detect
    prior observations and gate external side-effects.
-2. Compensating action log — before emitting an external write (Zernio DM/post/comment),
+2. Compensating action log — before emitting an external write (platform DM/post/comment),
    we INSERT an intent row with status='intent'. After the API call succeeds we UPDATE to
    status='complete'. On retry, if intent row exists with status='complete', we skip the
    call and return the stored result.
@@ -196,10 +196,10 @@ async def check_or_write_intent(
     payload: dict[str, Any],
 ) -> dict[str, Any] | None:
     """
-    Compensating-log write for external side-effects (Zernio calls).
+    Compensating-log write for external side-effects (platform adapter calls, P5+).
 
     Before making an external API call:
-      result = await check_or_write_intent(action_id, run_id, "zernio_send_dm", payload)
+      result = await check_or_write_intent(action_id, run_id, "platform_send_dm", payload)
       if result is not None:
           return result  # Already completed — return prior result, skip API call
 
