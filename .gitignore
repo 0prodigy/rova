@@ -64,3 +64,16 @@ __pycache__
 
 .dev-logs
 screenshots/
+
+# app/ submodule contents — excluded after gitlink removal
+app/node_modules/
+app/.next/
+app/out/
+app/build/
+app/playwright-report/
+app/test-results/
+app/certificates/
+app/next-env.d.ts
+app/*.tsbuildinfo
+app/.env*
+!app/.env.example
