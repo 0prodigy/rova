@@ -124,6 +124,14 @@ services:
       start_period: 30s
 
   # ── Langfuse ClickHouse (ADR-028) ─────────────────────────────────────────
+  # Mac Docker fix (M8-c): ClickHouse 25.x on Mac Docker's LinuxKit VM does not
+  # support IPv6. The container's docker_related_config.xml binds both :: and 0.0.0.0.
+  # On Mac, :: fails (EAI) so only 0.0.0.0 succeeds. However "localhost" in wget
+  # resolves to ::1 (IPv6) in the LinuxKit VM, causing the healthcheck to fail even
+  # when ClickHouse is listening correctly on 127.0.0.1:8123.
+  # Fix: healthcheck uses explicit 127.0.0.1 instead of localhost.
+  # Additionally: CLICKHOUSE_CLUSTER_ENABLED=false prevents Langfuse from issuing
+  # ON CLUSTER DDL (which requires ZooKeeper/ClickHouse Keeper, not present here).
   langfuse-clickhouse:
     image: clickhouse/clickhouse-server:25.12-alpine
     container_name: rova-langfuse-clickhouse
@@ -139,7 +147,9 @@ services:
     networks:
       - rova-net
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8123/ping || exit 1"]
+      # Use 127.0.0.1 explicitly — "localhost" resolves to ::1 (IPv6) in Mac Docker's
+      # LinuxKit VM, which is not supported. ClickHouse listens on 0.0.0.0 (IPv4 only).
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8123/ping || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 20
@@ -205,6 +215,11 @@ services:
       CLICKHOUSE_USER: ${CLICKHOUSE_USER:-clickhouse}
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse}
       CLICKHOUSE_MIGRATION_URL: clickhouse://langfuse-clickhouse:9000
+      # M8-c fix: disable cluster mode — this is a single-node ClickHouse deployment.
+      # Langfuse 3.170.0 defaults CLICKHOUSE_CLUSTER_ENABLED to "true", which causes it
+      # to run DDL with ON CLUSTER and ReplicatedMergeTree, requiring ZooKeeper/Keeper.
+      # Without this flag, migrations fail with NO_ELEMENTS_IN_CONFIG (no Keeper config).
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
@@ -226,7 +241,7 @@ services:
       langfuse-postgres:
         condition: service_healthy
       langfuse-clickhouse:
-        condition: service_started
+        condition: service_healthy
       langfuse-minio:
         condition: service_started
       redis:
@@ -254,9 +269,14 @@ services:
       CLICKHOUSE_USER: ${CLICKHOUSE_USER:-clickhouse}
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse}
       CLICKHOUSE_MIGRATION_URL: clickhouse://langfuse-clickhouse:9000
+      # M8-c fix: same as langfuse-web — disable cluster mode for single-node setup.
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+      # LANGFUSE_S3_EVENT_UPLOAD_BUCKET: required by langfuse-worker 3.170.0 (ZodError if missing).
+      # Points to the same MinIO bucket as media uploads in local dev.
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
       LANGFUSE_S3_REGION: us-east-1
       LANGFUSE_S3_ENDPOINT: http://langfuse-minio:9000
       LANGFUSE_S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minio}
@@ -266,7 +286,7 @@ services:
       langfuse-postgres:
         condition: service_healthy
       langfuse-clickhouse:
-        condition: service_started
+        condition: service_healthy
       redis:
         condition: service_healthy
     networks:
