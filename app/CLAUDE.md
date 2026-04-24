@@ -7,9 +7,22 @@
 # Product: Rova (T-P0 pivot; pre-pivot alias was SocialClaw)
 
 # Supabase Setup
-- URL: stored in `.env.local` as `NEXT_PUBLIC_SUPABASE_URL`
-- Publishable key: stored in `.env.local` as `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
-- Service role key: stored in `.env.local` as `SUPABASE_SERVICE_ROLE_KEY` (needs real value)
+
+**For local development (recommended):**
+- Run `supabase start` — this auto-generates a local Supabase instance with ephemeral keys
+- Keys are printed to console; no manual `.env.local` entry needed for local-only work
+- Example output:
+  ```
+  SUPABASE_URL: http://127.0.0.1:54321
+  SUPABASE_ANON_KEY: sb_publishable_ACJ...
+  SUPABASE_SERVICE_ROLE_KEY: sb_secret_N7U...
+  ```
+
+**For remote Supabase (Cloud production):**
+- Store keys in `.env.local`:
+  - `NEXT_PUBLIC_SUPABASE_URL` (the project URL)
+  - `NEXT_PUBLIC_SUPABASE_ANON_KEY` (the anon/publishable key)
+  - `SUPABASE_SERVICE_ROLE_KEY` (the service-role key, never expose to client)
 
 ## Supabase Client Helpers
 - Server (SSR): `src/utils/supabase/server.ts` — use `createClient(cookieStore)`
@@ -23,9 +36,15 @@ cd /Users/prodigy/prodigy/social-agent/app
 npm run dev
 ```
 
-## End-to-End Setup
+## End-to-End Setup (Local)
 1. `npm install` — install all dependencies
-2. Set real values in `.env.local` (Supabase URL + keys, RAZORPAY_KEY_ID + RAZORPAY_KEY_SECRET + NEXT_PUBLIC_RAZORPAY_KEY_ID, GEMINI_API_KEY)
-3. Run `supabase start` + `supabase db reset` to apply all migrations via the CLI
-4. Migrations are in `infra/supabase/migrations/` (canonical) — do not apply `app/src/lib/migrations/` via CLI
+2. `supabase start` — spins up local Supabase (Postgres + auth on port 54321–54324)
+3. `supabase db reset --no-seed` — applies all migrations from `supabase/migrations/`
+4. Copy `.env.example` → `.env.local` and set:
+   - `NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321` (from `supabase status`)
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_...` (from `supabase status`)
+   - `SUPABASE_SERVICE_ROLE_KEY=sb_secret_...` (from `supabase status`)
+   - `ANTHROPIC_API_KEY=sk-...` (or other LLM provider key)
 5. `npm run dev` — start Next.js dev server at http://localhost:3000
+
+**Note:** `supabase start` prints all keys to console. Copy them directly into `.env.local`.

@@ -7,9 +7,13 @@
 #
 services:
 
-  nextjs:
+  # Must match the service name in docker-compose.yml (`rova-web`, not `nextjs`) so the override
+  # merges with the existing build { context, dockerfile } block instead of creating a broken service.
+  rova-web:
     build:
-      target: deps        # stop after dependency install; source is mounted below
+      context: ./app
+      dockerfile: Dockerfile
+      target: deps # stop after dependency install; source is mounted below
     volumes:
       - ./app:/app
       - /app/node_modules # anonymous volume keeps container node_modules intact

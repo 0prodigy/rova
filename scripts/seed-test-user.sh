@@ -23,8 +23,10 @@ log() { echo "[seed-test-user.sh] $*"; }
 
 log "Seeding smoke-goal test user (user_id=${TEST_USER_ID}) ..."
 
-PGPASSWORD="${PGPASSWORD}" psql \
-  -h "${PGHOST}" -p "${PGPORT}" -U "${PGUSER}" -d "${PGDATABASE}" \
+# Use docker exec to run psql inside the supabase postgres container
+# This avoids requiring psql to be installed on the host.
+docker exec supabase_db_social-agent psql \
+  -U "${PGUSER}" -d "${PGDATABASE}" \
   <<SQL
 -- Ensure auth.users row exists (Supabase-style). In local Supabase dev
 -- auth.users is managed by GoTrue; in vanilla Postgres we create a stub.

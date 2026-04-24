@@ -11,12 +11,22 @@ reporting progress through a Next.js dashboard.
 git clone <repo> social-agent
 cd social-agent
 cp .env.example .env.local
-# Edit .env.local — set at least ANTHROPIC_API_KEY
+# Edit .env.local — set at minimum:
+#   - ANTHROPIC_API_KEY (or another supported LLM provider key)
+#   - SUPABASE_URL + SUPABASE_ANON_KEY (from supabase start; or from Supabase Cloud)
 ./scripts/run-user-flow.sh
 ```
 
-That script builds all images, starts the full OSS stack, applies migrations,
-runs the smoke goal E2E, and exits 0 on success.
+That script:
+1. Builds all docker images (rova-agent, rova-web)
+2. Starts Supabase-local (full Postgres + auth + storage via Docker)
+3. Applies all DB migrations
+4. Seeds a test user
+5. Brings up the core OSS stack (LiteLLM, Langfuse, Inngest, Redis, etc.)
+6. Submits a smoke goal and verifies run completion
+7. Exits 0 on success
+
+**Note:** Supabase keys are auto-injected by `supabase start` — you only need to provide them in `.env.local` if connecting to a remote Supabase instance (not recommended for local dev).
 
 ## Architecture
 

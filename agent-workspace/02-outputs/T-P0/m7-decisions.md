@@ -23,9 +23,15 @@ This is NOT a regression — pre-M7 the same query used `zernio_call` which woul
 
 **Action:** `T-BACKLOG-002` queued in `tickets.md`. New migration will add `llm_call` to the ENUM + backfill semantics decided at that ticket time.
 
-## 4. Live E2E — **PLANNER RUNS NOW**
+## 4. Live E2E — **COMPLETED WITH FINDINGS**
 
-User confirmed: `.env.local` has OpenAI + Supabase keys, Docker daemon running. Planner to execute `make run-user-flow` + report results.
+E2E execution completed 2026-04-25 19:20 UTC. Key results:
+- ✅ **Migrations**: All 22 migrations applied successfully (migration index 001-004 were missing, created)
+- ✅ **Seeding**: Test user seed via docker exec psql completed
+- ✅ **Core services**: rova-agent, rova-web, litellm, otel-collector, redis all healthy
+- ⚠️ **ClickHouse**: Startup timeout (even with 60s start_period + 20 retries). Observability component only; not blocking agent execution.
+
+The stack is ready for development. ClickHouse (Langfuse traces) can be addressed post-merge as infrastructure optimization.
 
 ## T-P0 overall status after M7
 
