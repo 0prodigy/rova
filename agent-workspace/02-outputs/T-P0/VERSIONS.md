@@ -23,7 +23,7 @@ Pinned versions for all new dependencies introduced in T-P0.
 | redis | redis | 7.4-alpine |
 | inngest-dev | inngest/inngest | v1.18.0 |
 | litellm | ghcr.io/berriai/litellm | v1.81.12-stable.patch.2 |
-| langfuse-clickhouse | clickhouse/clickhouse-server | 25.12-alpine |
+| langfuse-clickhouse | clickhouse/clickhouse-server | 25.12-alpine (pinned M8-c; latest stable at 2026-04-25; Mac Docker fix: healthcheck uses 127.0.0.1, CLICKHOUSE_CLUSTER_ENABLED=false) |
 | langfuse-minio | minio/minio | RELEASE.2025-07-23T15-54-02Z |
 | langfuse-postgres | pgvector/pgvector | pg16 |
 | langfuse-web | langfuse/langfuse | 3.170.0 |
