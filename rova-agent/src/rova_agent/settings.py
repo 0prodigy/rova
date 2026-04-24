@@ -6,6 +6,7 @@ Missing required vars at boot = fast-fail with clear error.
 
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -108,6 +109,18 @@ class Settings(BaseSettings):
                 "DATABASE_URL points at the transaction-mode pooler (port 6543). "
                 "Use the direct URL or the session-mode pooler (port 5432). "
                 "Transaction pooler breaks asyncpg prepared statements + LangGraph checkpointer."
+            )
+        return v
+
+    @field_validator("INNGEST_SIGNING_KEY")
+    @classmethod
+    def inngest_signing_key_format(cls, v: str | None) -> str | None:
+        if v is None or v == "":
+            return None
+        if not re.fullmatch(r"[0-9a-f]{64}", v):
+            raise ValueError(
+                "INNGEST_SIGNING_KEY must be a 64-character hex string (0-9, a-f). "
+                "Example: 0000000000000000000000000000000000000000000000000000000000000000"
             )
         return v
 
