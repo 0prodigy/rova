@@ -44,6 +44,10 @@ Every LLM call must be (a) metered (tokens, USD, latency, model) against `usage_
 - Cost enforcement is pre-flight, not post-hoc. A user at cap sees a typed error (`x-rova-budget-exceeded`), not silent success then overcharge.
 - If LiteLLM upstream breaks a needed feature, we copy its core classes into `rova-agent/src/rova_agent/llm/` with attribution and pin, per `PRINCIPLES.md §4`.
 
+## v1.81+ Breaking Changes
+
+**`/health` requires master-key authentication starting in LiteLLM v1.81.** Unauthenticated probes (container healthchecks, readiness scripts) must use `/health/liveliness` instead; calling bare `/health` without the `Authorization: Bearer <master-key>` header returns HTTP 401. We pin `litellm/litellm:v1.81.12-stable.patch.2` in `docker-compose.yml`; any upgrade must re-verify this endpoint contract. All Rova health probes — `docker-compose.yml` healthcheck and `scripts/run-user-flow.sh` poll loop — are wired to `http://localhost:4000/health/liveliness`.
+
 ## References
 - `agent-workspace/05-research/control-data-plane-and-billing.md`
 - LiteLLM docs: https://docs.litellm.ai/

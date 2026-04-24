@@ -279,3 +279,31 @@ After T-P0 cleanup, `grep -r "zernio\|Zernio\|ZERNIO"` still hits:
 
 `.github/workflows/user-flow.yml` is written but cannot be verified without pushing a PR.
 Brief says "do not push." Planner verifies on actual PR push.
+
+## M8-d: LiteLLM /health route auth documentation (2026-04-25)
+
+### What changed
+
+- `agent-workspace/04-decisions/024-llm-gateway.md`: added "v1.81+ Breaking Changes" section
+  documenting that bare `/health` requires master-key auth in LiteLLM v1.81+, that all probes
+  must use `/health/liveliness`, and noting the pinned image version
+  `litellm/litellm:v1.81.12-stable.patch.2`.
+- `agent-workspace/02-outputs/T-P0/done.md`: corrected row 6 criterion text
+  (`/health` → `/health/liveliness`); appended 5 M8-d checkpoint rows.
+
+### Verification summary
+
+| Check | Result |
+|-------|--------|
+| `infra/litellm/config.yaml` — `store_model_in_db: false` | PASS (line 24, no change needed) |
+| `docker-compose.yml` LiteLLM healthcheck — `/health/liveliness` | PASS (line 120, already correct from M7 hotfix) |
+| `scripts/run-user-flow.sh` LiteLLM poll — `/health/liveliness` | PASS (line 125) |
+| Grep: no bare `localhost:4000/health` in operational files | PASS (only historical brief and done.md row 6 hit; row 6 corrected) |
+| ADR-024 updated with v1.81+ constraint | PASS (section added) |
+
+### Known limitation / follow-up for planner
+
+`agent-workspace/01-briefs/T-P0-skeleton.md:119` still reads `curl http://localhost:4000/health → 200`.
+This is the original planning brief (historical document). Editing it without planner approval would
+be freelancing on another ticket's brief. Flagged for planner to update or accept as historical
+artefact. It is not an operational probe and does not affect runtime behaviour.
