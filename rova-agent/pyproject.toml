@@ -1,0 +1,94 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "rova-agent"
+version = "0.1.0"
+description = "Rova AI agent runtime — FastAPI + Agno + Inngest + Modal"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    # Web framework
+    "fastapi>=0.115,<1",
+    "uvicorn[standard]>=0.32,<1",
+    # Pydantic & settings
+    "pydantic>=2.9,<3",
+    "pydantic-settings>=2.6,<3",
+    # Agent framework (Agno 2.5 — ADR-001)
+    "agno>=2.5,<3",
+    # LLM providers (used by Agno)
+    "google-genai>=1.0,<2",
+    "openai>=2.0,<3",
+    "anthropic>=0.42,<1",
+    # LLM observability (ADR-004)
+    "langfuse>=2.60,<3",
+    "openlit>=1.33,<2",
+    # OpenTelemetry
+    "opentelemetry-sdk>=1.30,<2",
+    "opentelemetry-api>=1.30,<2",
+    "opentelemetry-instrumentation-fastapi>=0.51b0",
+    "opentelemetry-instrumentation-httpx>=0.51b0",
+    "opentelemetry-instrumentation-asyncpg>=0.51b0",
+    "opentelemetry-exporter-otlp-proto-http>=1.30,<2",
+    # Database
+    "asyncpg>=0.30,<1",
+    "psycopg[binary]>=3.2,<4",
+    "psycopg2-binary>=2.9,<3",
+    "pgvector>=0.3,<1",
+    # Durable workflows (ADR-002)
+    "inngest>=0.4,<1",
+    # HTTP client
+    "httpx>=0.27",
+    # Structured logging
+    "structlog>=24.4,<26",
+    # Modal deploy
+    "modal>=0.73,<2.0",
+    # Supabase client
+    "supabase>=2.10,<3",
+    # Discovery tools
+    "tavily-python>=0.5,<1",
+    "firecrawl-py>=1.5,<2",
+    # Media generation (T-W5-03b) — fal.ai Python SDK for image + video.
+    # ADR-011; optional at install time since the import is lazy inside tools/media.py.
+    "fal-client>=0.5,<1",
+    # Security
+    "cryptography>=43,<45",
+    # Prompt library
+    "python-frontmatter>=1.1,<2",
+    "jinja2>=3.1,<4",
+    # Agno uses SQLAlchemy for DB operations
+    "sqlalchemy>=2,<3",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==8.3.4",
+    "pytest-asyncio==0.24.0",
+    "pytest-httpx>=0.30,<0.36",
+    "httpx>=0.27,<0.28",
+    "ruff==0.8.4",
+    "pyright==1.1.390",
+    "anyio[trio]==4.7.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/rova_agent"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]
+
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

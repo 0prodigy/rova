@@ -1,0 +1,24 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "next-js",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "app", "run", "dev"],
+      "port": 3000,
+      "autoPort": true
+    },
+    {
+      "name": "rova-agent",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "cd rova-agent && PYTHONPATH=src .venv/bin/uvicorn rova_agent.main:app --host 0.0.0.0 --port 8000 --reload --loop asyncio"],
+      "port": 8000
+    },
+    {
+      "name": "inngest-dev",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["--yes", "inngest-cli@latest", "dev", "-u", "http://localhost:8000/api/inngest"],
+      "port": 8288
+    }
+  ]
+}

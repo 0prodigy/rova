@@ -1,0 +1,147 @@
+name: rova-agent CI
+
+on:
+  push:
+    paths:
+      - "rova-agent/**"
+      - ".github/workflows/rova-agent-ci.yml"
+  pull_request:
+    paths:
+      - "rova-agent/**"
+      - ".github/workflows/rova-agent-ci.yml"
+
+defaults:
+  run:
+    working-directory: rova-agent
+
+jobs:
+  lint:
+    name: Lint (ruff + pyright)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: rova-agent/pyproject.toml
+
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+
+      - name: ruff check
+        run: ruff check src/ tests/
+
+      - name: ruff format check
+        run: ruff format --check src/ tests/
+
+      - name: pyright
+        run: pyright src/
+
+  test:
+    name: Pytest (unit + integration-skip)
+    runs-on: ubuntu-latest
+    env:
+      # Minimal env so Settings boots in test mode
+      SUPABASE_DB_URL: "postgresql://postgres:test@localhost:5432/rova_test"
+      SUPABASE_URL: "https://test.supabase.co"
+      SUPABASE_SERVICE_ROLE_KEY: "test-service-role-key"
+      LANGFUSE_PUBLIC_KEY: "pk-lf-test-public"
+      LANGFUSE_SECRET_KEY: "sk-lf-test-secret"
+      LANGFUSE_HOST: "https://cloud.langfuse.com"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4318"
+      OTEL_EXPORTER_OTLP_HEADERS: "Authorization=Basic dGVzdDp0ZXN0"
+      INNGEST_SIGNING_KEY: "test-inngest-signing-key"
+      INNGEST_EVENT_KEY: "test-inngest-event-key"
+      GEMINI_API_KEY: "test-gemini-api-key"
+      ROVA_AGENT_SERVICE_TOKEN: "test-service-token-32-bytes-padded!!"
+      ENV: "test"
+      LOG_LEVEL: "WARNING"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: rova-agent/pyproject.toml
+
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+
+      - name: pytest
+        # DB integration tests are skipped unless RUN_DB_TESTS=1 is set.
+        # They require a live Postgres; not started in this job.
+        run: pytest -q --tb=short
+
+  integration-db:
+    name: Pytest DB integration
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: rova_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      SUPABASE_DB_URL: "postgresql://postgres:test@localhost:5432/rova_test"
+      SUPABASE_URL: "https://test.supabase.co"
+      SUPABASE_SERVICE_ROLE_KEY: "test-service-role-key"
+      LANGFUSE_PUBLIC_KEY: "pk-lf-test-public"
+      LANGFUSE_SECRET_KEY: "sk-lf-test-secret"
+      LANGFUSE_HOST: "https://cloud.langfuse.com"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4318"
+      OTEL_EXPORTER_OTLP_HEADERS: "Authorization=Basic dGVzdDp0ZXN0"
+      INNGEST_SIGNING_KEY: "test-inngest-signing-key"
+      INNGEST_EVENT_KEY: "test-inngest-event-key"
+      GEMINI_API_KEY: "test-gemini-api-key"
+      ROVA_AGENT_SERVICE_TOKEN: "test-service-token-32-bytes-padded!!"
+      ENV: "test"
+      LOG_LEVEL: "WARNING"
+      INTEGRATION_DB_URL: "postgresql://postgres:test@localhost:5432/rova_test"
+      RUN_DB_TESTS: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: rova-agent/pyproject.toml
+
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+
+      - name: Create usage_events table (subset of migration 010)
+        run: |
+          PGPASSWORD=test psql -h localhost -U postgres -d rova_test -c "
+            CREATE EXTENSION IF NOT EXISTS pgvector;
+            CREATE EXTENSION IF NOT EXISTS \"uuid-ossp\";
+            CREATE TABLE IF NOT EXISTS usage_events (
+              id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+              user_id uuid NOT NULL,
+              run_id uuid,
+              model text NOT NULL,
+              provider text NOT NULL,
+              category text NOT NULL DEFAULT 'llm',
+              prompt_tokens int NOT NULL DEFAULT 0,
+              completion_tokens int NOT NULL DEFAULT 0,
+              total_tokens int NOT NULL DEFAULT 0,
+              cost_usd numeric(10,6) NOT NULL DEFAULT 0,
+              otel_trace_id text,
+              langfuse_trace_id text,
+              created_at timestamptz DEFAULT now()
+            );
+          "
+
+      - name: pytest (including DB tests)
+        run: pytest -q --tb=short

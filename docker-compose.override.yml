@@ -1,0 +1,28 @@
+# Local development overrides — NOT used in production.
+#
+# Mounts source code into running containers for hot reload.
+# To use:
+#   docker compose up                                    # auto-merges this file
+#   docker compose -f docker-compose.yml up             # production mode only (ignores this file)
+#
+services:
+
+  nextjs:
+    build:
+      target: deps        # stop after dependency install; source is mounted below
+    volumes:
+      - ./app:/app
+      - /app/node_modules # anonymous volume keeps container node_modules intact
+      - /app/.next        # anonymous volume keeps Next.js build cache intact
+    command: npm run dev
+    environment:
+      NODE_ENV: development
+
+  rova-agent:
+    volumes:
+      - ./rova-agent/src:/app/src
+    command: >
+      uvicorn rova_agent.main:app
+        --host 0.0.0.0
+        --port 8000
+        --reload

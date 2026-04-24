@@ -1,0 +1,164 @@
+"""
+Embedding via Gemini text-embedding-004 (768-dim).
+
+Per ADR-005: 768-dim, Gemini embedding-001/004 REST API.
+We use `text-embedding-004` — it superseded `embedding-001` in mid-2024,
+same 768-dim output, better retrieval quality.
+
+LRU cache (1000 entries) keyed on SHA256 of content string.
+Redis cache is not used (PRINCIPLES.md: no new vendor without ADR).
+
+Usage cost is written to `usage_events` (category=embedding) when a pool
+is supplied. Cached hits produce zero usage events.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from functools import lru_cache
+from typing import Any
+
+import httpx
+import structlog
+
+logger = structlog.get_logger(__name__)
+
+# ── Embedding model config ────────────────────────────────────────────────
+EMBEDDING_MODEL = "text-embedding-004"
+EMBEDDING_DIM = 768
+_GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
+
+# ── In-process LRU cache (1000 entries, keyed on SHA256(content)) ─────────
+_cache: dict[str, list[float]] = {}
+_CACHE_MAX = 1000
+
+
+def _content_hash(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def _cache_get(text: str) -> list[float] | None:
+    return _cache.get(_content_hash(text))
+
+
+def _cache_put(text: str, embedding: list[float]) -> None:
+    if len(_cache) >= _CACHE_MAX:
+        # Evict the oldest 10% (dict preserves insertion order in Py 3.7+)
+        keys_to_evict = list(_cache.keys())[: _CACHE_MAX // 10]
+        for k in keys_to_evict:
+            del _cache[k]
+    _cache[_content_hash(text)] = embedding
+
+
+# ── Main embed function ───────────────────────────────────────────────────
+
+async def embed(
+    text: str,
+    *,
+    pool: Any = None,
+    user_id: str | None = None,
+    run_id: str | None = None,
+) -> list[float]:
+    """
+    Embed a single text string using Gemini text-embedding-004.
+
+    Returns a 768-dim float list. Cache hit → no API call, no usage event.
+    Cache miss → API call + optional usage_events write when pool is provided.
+
+    Args:
+        text:    Content to embed.
+        pool:    asyncpg Pool for usage_events write (optional).
+        user_id: For usage tracking (optional).
+        run_id:  For usage tracking (optional).
+    """
+    # Cache hit: no API call, no cost
+    cached = _cache_get(text)
+    if cached is not None:
+        logger.debug("embed.cache_hit", length=len(text))
+        return cached
+
+    from rova_agent.settings import get_settings
+    settings = get_settings()
+    api_key = settings.GEMINI_API_KEY
+
+    url = f"{_GEMINI_BASE}/{EMBEDDING_MODEL}:embedContent?key={api_key}"
+    payload = {
+        "model": f"models/{EMBEDDING_MODEL}",
+        "content": {"parts": [{"text": text}]},
+    }
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        response = await client.post(url, json=payload)
+        response.raise_for_status()
+
+    data = response.json()
+    embedding: list[float] = data["embedding"]["values"]
+
+    if len(embedding) != EMBEDDING_DIM:
+        raise ValueError(
+            f"Expected {EMBEDDING_DIM}-dim embedding from {EMBEDDING_MODEL}, "
+            f"got {len(embedding)}"
+        )
+
+    _cache_put(text, embedding)
+
+    # Track embedding cost (1 input token ≈ per-char estimate; Gemini embedding is flat per call)
+    if pool and user_id:
+        try:
+            from rova_agent.observability.cost import record_usage
+            await record_usage(
+                user_id=user_id,
+                model=EMBEDDING_MODEL,
+                provider="google",
+                # Gemini embedding pricing: flat per 1k chars; approximate as tokens
+                prompt_tokens=max(1, len(text) // 4),
+                completion_tokens=0,
+                category="embedding",
+                run_id=run_id,
+                pool=pool,
+            )
+        except Exception as exc:
+            logger.warning("embed.cost_record_failed", error=str(exc))
+
+    logger.debug("embed.computed", model=EMBEDDING_MODEL, dim=EMBEDDING_DIM, length=len(text))
+    return embedding
+
+
+async def embed_batch(
+    texts: list[str],
+    *,
+    pool: Any = None,
+    user_id: str | None = None,
+    run_id: str | None = None,
+) -> list[list[float]]:
+    """
+    Embed a list of texts. Returns embeddings in the same order.
+
+    Cache hits are resolved without API calls. Remaining texts are fetched
+    individually (Gemini batch embedding endpoint is not available in v1beta).
+    """
+    results: list[list[float] | None] = [None] * len(texts)
+    uncached_indices: list[int] = []
+
+    for i, text in enumerate(texts):
+        cached = _cache_get(text)
+        if cached is not None:
+            results[i] = cached
+        else:
+            uncached_indices.append(i)
+
+    for i in uncached_indices:
+        results[i] = await embed(
+            texts[i],
+            pool=pool,
+            user_id=user_id,
+            run_id=run_id,
+        )
+
+    return results  # type: ignore[return-value]
+
+
+def cache_size() -> int:
+    """Return the current embedding cache size (for metrics/debugging)."""
+    return len(_cache)

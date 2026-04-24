@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>Rova — Social AI Agent</title>
+<meta name="viewport" content="width=1440"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="styles.css"/>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+<script type="text/babel" src="Icons.jsx"></script>
+<script type="text/babel" src="Data.jsx"></script>
+<script type="text/babel" src="Shell.jsx"></script>
+<script type="text/babel" src="Dashboard.jsx"></script>
+<script type="text/babel" src="PostDetail.jsx"></script>
+<script type="text/babel" src="Trends.jsx"></script>
+<script type="text/babel" src="Analytics.jsx"></script>
+<script type="text/babel" src="Outreach.jsx"></script>
+<script type="text/babel" src="Onboarding.jsx"></script>
+<script type="text/babel" src="Secondary.jsx"></script>
+
+<script type="text/babel">
+const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+  "accentHue": 168,
+  "density": "comfortable",
+  "showOnboarding": false
+}/*EDITMODE-END*/;
+
+function App() {
+  const [nav, setNav] = React.useState(() => localStorage.getItem("rova.nav") || "dashboard");
+  const [openPost, setOpenPost] = React.useState(null);
+  const [approved, setApproved] = React.useState([]);
+  const [showOnboard, setShowOnboard] = React.useState(TWEAK_DEFAULTS.showOnboarding);
+  const [tweaksOpen, setTweaksOpen] = React.useState(false);
+  const [tweaks, setTweaks] = React.useState(TWEAK_DEFAULTS);
+
+  React.useEffect(() => { localStorage.setItem("rova.nav", nav); }, [nav]);
+
+  // Apply tweak hue
+  React.useEffect(() => {
+    const h = tweaks.accentHue;
+    const teal = `oklch(0.82 0.16 ${h})`;
+    const tealDim = `oklch(0.64 0.14 ${h})`;
+    const glow = `oklch(0.82 0.16 ${h} / 0.16)`;
+    document.documentElement.style.setProperty("--teal", teal);
+    document.documentElement.style.setProperty("--teal-dim", tealDim);
+    document.documentElement.style.setProperty("--teal-glow", glow);
+  }, [tweaks.accentHue]);
+
+  // Edit-mode protocol
+  React.useEffect(() => {
+    const onMsg = (e) => {
+      if (!e.data || typeof e.data !== "object") return;
+      if (e.data.type === "__activate_edit_mode") setTweaksOpen(true);
+      if (e.data.type === "__deactivate_edit_mode") setTweaksOpen(false);
+    };
+    window.addEventListener("message", onMsg);
+    window.parent.postMessage({type: "__edit_mode_available"}, "*");
+    return () => window.removeEventListener("message", onMsg);
+  }, []);
+
+  const setTweak = (k, v) => {
+    setTweaks(t => {
+      const next = { ...t, [k]: v };
+      window.parent.postMessage({type: "__edit_mode_set_keys", edits: { [k]: v }}, "*");
+      return next;
+    });
+  };
+
+  const handleApprove = (id) => {
+    setApproved(a => [...a, id]);
+  };
+
+  const handleNav = (id) => {
+    setNav(id);
+    setOpenPost(null);
+  };
+
+  return (
+    <div className="app">
+      <Sidebar active={nav} onNav={handleNav}/>
+      <div className="main">
+        <Topbar goal={MOCK.goal} onTweaks={() => setTweaksOpen(t => !t)} onOnboard={() => setShowOnboard(true)}/>
+        {nav === "dashboard" && <Dashboard onOpenPost={setOpenPost} approved={approved} onApprove={handleApprove}/>}
+        {nav === "queue" && <QueueView onOpenPost={setOpenPost} approved={approved} onApprove={handleApprove}/>}
+        {nav === "trends" && <Trends/>}
+        {nav === "outreach" && <Outreach/>}
+        {nav === "audience" && <Audience/>}
+        {nav === "analytics" && <Analytics/>}
+        {nav === "memory" && <Memory/>}
+        {nav === "settings" && (
+          <div className="page">
+            <div className="page-head"><div><div className="page-title">Settings</div><div className="page-sub">Connections, brand voice, approval modes, safety.</div></div></div>
+            <div className="card" style={{padding:24}}>
+              <div style={{color:"var(--text-2)"}}>Settings panel scaffold — connections, brand voice, control modes (Full approval / Auto-post / Full auto), safety thresholds, data export.</div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {openPost && <PostDetail q={openPost} onClose={() => setOpenPost(null)} onApprove={handleApprove}/>}
+      {showOnboard && <Onboarding onClose={() => setShowOnboard(false)} onDone={() => setShowOnboard(false)}/>}
+
+      {/* Tweaks */}
+      <div className={"tweaks " + (tweaksOpen ? "open" : "")}>
+        <div className="tweaks-head">
+          <span className="ttl">Tweaks</span>
+          <span className="tclose" onClick={() => setTweaksOpen(false)}>×</span>
+        </div>
+        <div className="tweaks-body">
+          <div className="tweak-row">
+            <span className="lbl">Accent hue</span>
+            <div className="sw-row">
+              {[168, 152, 195, 38, 280, 12].map(h => (
+                <div key={h} className={"sw " + (tweaks.accentHue === h ? "on" : "")}
+                  style={{background:`oklch(0.82 0.16 ${h})`}}
+                  onClick={() => setTweak("accentHue", h)}/>
+              ))}
+            </div>
+          </div>
+          <div className="tweak-row">
+            <span className="lbl">Show onboarding</span>
+            <div className="seg">
+              <button className={!showOnboard ? "on" : ""} onClick={() => setShowOnboard(false)}>Hidden</button>
+              <button className={showOnboard ? "on" : ""} onClick={() => setShowOnboard(true)}>Show</button>
+            </div>
+          </div>
+          <div className="tweak-row">
+            <span className="lbl">Jump to screen</span>
+            <div className="seg">
+              <button className={nav==="dashboard"?"on":""} onClick={() => setNav("dashboard")}>Dash</button>
+              <button className={nav==="trends"?"on":""} onClick={() => setNav("trends")}>Trends</button>
+              <button className={nav==="outreach"?"on":""} onClick={() => setNav("outreach")}>Outreach</button>
+              <button className={nav==="analytics"?"on":""} onClick={() => setNav("analytics")}>Analytics</button>
+            </div>
+          </div>
+          <div style={{fontSize:11, color:"var(--text-3)", lineHeight:1.5}}>
+            Press the bubble in Instagram previews to open the approval detail. The sidebar navigates between screens. Queue clears as you approve posts.
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>

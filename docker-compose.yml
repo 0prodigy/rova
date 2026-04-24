@@ -1,0 +1,85 @@
+# ── Rova Production Stack ────────────────────────────────────────────────────
+# Three services:
+#   nextjs       — Next.js 16.2 frontend          (port 3000)
+#   rova-agent   — Python FastAPI agent runtime    (port 8000)
+#   inngest-dev  — Inngest local event bus         (port 8288)
+#
+# Usage:
+#   docker compose up -d            # production mode (uses built images)
+#   See docker-compose.override.yml for local hot-reload dev mode
+
+networks:
+  rova-net:
+    driver: bridge
+
+volumes:
+  inngest_data:
+
+services:
+
+  # ── Inngest Dev Server ───────────────────────────────────────────────────
+  inngest-dev:
+    image: inngest/inngest:latest
+    container_name: inngest-dev
+    restart: unless-stopped
+    ports:
+      - "8288:8288"
+    volumes:
+      - inngest_data:/data
+    command: inngest dev -u http://rova-agent:8000/inngest
+    networks:
+      - rova-net
+
+  # ── Rova Agent (Python FastAPI) ──────────────────────────────────────────
+  rova-agent:
+    build:
+      context: ./rova-agent
+      dockerfile: Dockerfile
+    container_name: rova-agent
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      INNGEST_BASE_URL: http://inngest-dev:8288
+      INNGEST_SIGNING_KEY: ${INNGEST_SIGNING_KEY:-}
+      INNGEST_EVENT_KEY: ${INNGEST_EVENT_KEY:-}
+    depends_on:
+      - inngest-dev
+    networks:
+      - rova-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+  # ── Next.js Frontend ─────────────────────────────────────────────────────
+  nextjs:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    container_name: nextjs
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      ROVA_AGENT_URL: http://rova-agent:8000
+      INNGEST_BASE_URL: http://inngest-dev:8288
+    depends_on:
+      rova-agent:
+        condition: service_started
+    networks:
+      - rova-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
