@@ -45,10 +45,10 @@ OTel collector receiving OTLP from Next.js + FastAPI + LiteLLM. Export to Langfu
 Envoy config with deny-all default + allow-list driven by env var. For P0, allow-list is `litellm`, `postgres`, `redis`, and `langfuse-web` — enough for the smoke goal. ADR-022 §1 specifies per-run allow-list overrides; that's a later ticket.
 
 ### 5. Migrations
-- The repo already has `infra/supabase/migrations/` with pivot-era migrations 005–015 and legacy 001–004 at `app/src/lib/migrations/` (see playbook). This ticket does NOT re-author them. Confirm `supabase db push --linked` applies 005–015 cleanly against the local `supabase start` instance. Any drift → follow the migration playbook.
-- **New migration this ticket (T-P0-obs-extension):** adds the 6 columns to `agent_runs` per ADR-028 (`current_node_id`, `current_thought`, `wait_reason` enum, `wait_ref`, `next_tick_at`, `goal_metric jsonb`). Plus `agent_runs.prereq_spec jsonb` per ADR-031. Numbered next sequential (016).
-- **New migration (T-P0-zernio-rip):** drops `profiles.zernio_api_key` column; truncates any Zernio-sourced `social_accounts` rows. Numbered 017. Per ADR-021.
-- **New migration (T-P0-langgraph-checkpointer):** creates `langgraph.checkpoints` and `langgraph.checkpoint_writes` tables per LangGraph Postgres checkpointer spec. Numbered 018.
+- The repo already has `infra/supabase/migrations/` with pivot-era migrations **005–022** (brief's earlier "005–015" note was stale — corrected 2026-04-25 per implementer Q1). Legacy 001–004 live at `app/src/lib/migrations/` (see playbook). This ticket does NOT re-author any of 005–022 — they are all valid post-pivot content (billing, platform waitlist, goals redesign, engine wiring, approval queue, questions, media assets).
+- **New migration this ticket (T-P0-obs-extension):** adds the 6 columns to `agent_runs` per ADR-028 (`current_node_id`, `current_thought`, `wait_reason` enum, `wait_ref`, `next_tick_at`, `goal_metric jsonb`). Plus `agent_runs.prereq_spec jsonb` per ADR-031. **Numbered `023_agent_runs_obs_extension.sql`.**
+- **New migration (T-P0-zernio-rip):** drops `profiles.zernio_api_key` column; truncates any Zernio-sourced `social_accounts` rows. Per ADR-021. **Numbered `024_zernio_rip.sql`.**
+- **New migration (T-P0-langgraph-checkpointer):** creates `langgraph.checkpoints` and `langgraph.checkpoint_writes` tables per LangGraph Postgres checkpointer spec. **Numbered `025_langgraph_checkpointer.sql`.**
 
 ### 6. `rova-agent/` framework swap (Agno → LangGraph)
 Existing `rova-agent/pyproject.toml` is built against Agno 2.5 (old ADR-001, now superseded by ADR-020). This ticket:
@@ -96,7 +96,8 @@ Existing `rova-agent/pyproject.toml` is built against Agno 2.5 (old ADR-001, now
 ## Shared contract (exact, do not deviate)
 
 ### Migration numbers
-`016_agent_runs_obs_extension.sql`, `017_zernio_rip.sql`, `018_langgraph_checkpointer.sql`.
+`023_agent_runs_obs_extension.sql`, `024_zernio_rip.sql`, `025_langgraph_checkpointer.sql`.
+(Updated 2026-04-25 from 016/017/018 after Q1 revealed collision with existing post-pivot migrations 016–022.)
 
 ### HTTP endpoints
 - `POST /goal` (rova-agent FastAPI) — `{user_id, prompt}` → `{run_id}`. Triggers Inngest event.
@@ -112,7 +113,7 @@ Existing `rova-agent/pyproject.toml` is built against Agno 2.5 (old ADR-001, now
 ## Done criteria (checkbox table for `done.md`)
 - [ ] Fresh clone + `.env.local` with only an LLM API key → `./scripts/run-user-flow.sh` exits 0.
 - [ ] `docker compose ps` shows all core services healthy.
-- [ ] `supabase db push --linked` applies migrations 016–018 without drift.
+- [ ] `supabase db push --linked` (or local `supabase db reset`) applies migrations 023–025 without drift.
 - [ ] `curl http://localhost:8000/health` → 200 on rova-agent.
 - [ ] `curl http://localhost:3000/api/health` → 200 on rova-web.
 - [ ] `curl http://localhost:4000/health` → 200 on LiteLLM.
