@@ -101,3 +101,67 @@ cd rova-agent && uv run pytest -q tests/
 ## Contract deviations (approved)
 
 None beyond the Zernio grep hits documented above.
+
+## Escalation to planner — items requiring decision before ticket can be closed
+
+### 1. Lint: 60 pre-existing errors (criterion 9)
+
+`npm run lint` in `app/` reports 83 problems (60 errors, 23 warnings). All errors are in files
+NOT touched by T-P0:
+
+| File | Error count | Error type |
+|------|-------------|------------|
+| `app/src/lib/razorpay.ts` | ~15 | any types, unused vars |
+| `app/src/lib/stripe.ts` | ~12 | any types, unused vars |
+| `app/src/app/api/social/bluesky.ts` | ~18 | any types |
+| `app/src/app/api/social/twitter.ts` | ~15 | any types |
+| `app/src/hooks/useSubscription.ts` | ~5 | any types |
+| `app/src/middleware.ts` | ~5 | any types |
+
+T-P0-touched files: zero lint errors.
+
+**Planner must choose one:**
+- A) Grant waiver: criterion 9 counts as PASS for T-P0 scope; pre-existing errors tracked as separate backlog ticket.
+- B) Reject: Implementer must fix all 60 errors. (Note: all are pre-existing; touching them risks regressions outside T-P0 scope.)
+
+### 2. run-user-flow.sh never executed against live docker stack (criterion 1)
+
+The script was written and structured, but not run end-to-end against a live Docker stack.
+Reasons: live stack requires 8+ GB RAM, a running Docker daemon, and real API keys (ANTHROPIC_API_KEY at minimum for LiteLLM pass-through). The CI environment has these; the implementer's session did not validate them.
+
+**Planner action required:** Run `./scripts/run-user-flow.sh` on a machine with Docker + `.env.local` set. Verify exit 0.
+
+### 3. Migration strategy: Supabase CLI vs raw psql (criterion 3)
+
+`run-user-flow.sh` applies migrations via raw `psql -f` against the vanilla pgvector postgres
+container in docker-compose. Migrations 005-022 reference Supabase-specific objects
+(`auth.users`, `auth.uid()`, `pgsodium`). These will fail against vanilla postgres.
+
+The brief says "supabase db push --linked or supabase db reset applies migrations 023-025 without drift." This suggests the authoritative migration path is the Supabase CLI, not raw psql.
+
+**Planner must choose one:**
+- A) Run only migrations 023-025 in E2E script (skip 001-022 which need Supabase CLI).
+  Current run-user-flow.sh applies all *.sql in order — change to: `for f in 023_*.sql 024_*.sql 025_*.sql; do psql ... < $f; done`
+- B) Use `supabase start` + `supabase db reset` in E2E (requires supabase CLI in CI).
+- C) Approve current behavior with the understanding that 001-022 errors are ignored (script uses `|| true` for individual migration files).
+
+### 4. Zernio grep residues (criterion 12)
+
+After T-P0 cleanup, `grep -r "zernio\|Zernio\|ZERNIO"` still hits:
+
+| File | Line | Content | Assessment |
+|------|------|---------|------------|
+| `app/scripts/zernio-setup-and-sync.js` | entire file | Old setup script, not in build path, not imported | Safe to delete or archive |
+| `app/src/lib/migrations/004_add_zernio_api_key.sql` | entire file | Historical migration; removing it would cause migration gap | Keep as-is (rename or leave) |
+| `app/src/app/api/subscription/usage/route.ts:75` | `.eq("category", "zernio_call")` | DB query filter; returns 0 rows after migration 024 | Keep as-is (no functional Zernio dep) |
+| `rova-agent/src/rova_agent/adapters/base.py` | comment | Documents why PaidEndpointForbidden exists | Keep (comment only) |
+| `rova-agent/src/rova_agent/adapters/registry.py` | docstring | Example using old term | Update or keep |
+| `infra/supabase/migrations/024_zernio_rip.sql` | filename + DROP statements | This IS the cleanup migration | Keep (it's the removal) |
+| `agent-workspace-archive-*/` | multiple | Archive folder | Expected, ignore |
+
+**Planner must approve or reject each residue.** Implementer assessment: all are safe non-functional references. None gate a Zernio API call.
+
+### 5. GitHub Actions workflow (criterion 11)
+
+`.github/workflows/user-flow.yml` is written but cannot be verified without pushing a PR.
+Brief says "do not push." Planner verifies on actual PR push.
