@@ -45,9 +45,12 @@ exporters:
     endpoint: http://langfuse-web:3000/api/public/otel
     headers:
       # Langfuse OTLP uses Basic auth: base64(public_key:secret_key)
-      # The collector reads these from env so keys are not hard-coded.
-      # In docker-compose, pass LANGFUSE_OTEL_AUTH to the collector env.
-      Authorization: "Basic ${LANGFUSE_OTEL_AUTH:-cGstbGYtbG9jYWwtZGV2OnNrLWxmLWxvY2FsLWRldg==}"
+      # The collector reads env vars via ${env:VAR} syntax (OTel confmap provider).
+      # Shell-style ${VAR:-default} is NOT supported here — the ":-" is parsed as a
+      # URI scheme separator and causes a config parse failure. The default value is
+      # set in docker-compose.yml's environment block instead.
+      # Default encodes pk-lf-local-dev:sk-lf-local-dev for local dev.
+      Authorization: "Basic ${env:LANGFUSE_OTEL_AUTH}"
     tls:
       insecure: true
 

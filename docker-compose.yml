@@ -307,19 +307,27 @@ services:
       - "4317:4317"   # OTLP gRPC
       - "4318:4318"   # OTLP HTTP
       - "8888:8888"   # Prometheus metrics
+      - "13133:13133" # Health check extension — exposed for external probing
     volumes:
       - ./infra/otel-collector/config.yaml:/etc/otelcol-contrib/config.yaml:ro
+    environment:
+      # M8-e fix: OTel collector confmap does NOT support shell-style ${VAR:-default}
+      # syntax — the ":-" is treated as a URI scheme separator, causing a parse error.
+      # Compose handles the default here; config.yaml uses ${env:LANGFUSE_OTEL_AUTH}.
+      # Default encodes pk-lf-local-dev:sk-lf-local-dev (local dev keys only).
+      LANGFUSE_OTEL_AUTH: ${LANGFUSE_OTEL_AUTH:-cGstbGYtbG9jYWwtZGV2OnNrLWxmLWxvY2FsLWRldg==}
     depends_on:
       langfuse-web:
         condition: service_started
     networks:
       - rova-net
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:13133/health || exit 1"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 15s
+      # M8-e fix: otel/opentelemetry-collector-contrib is a distroless image — no
+      # shell, no wget, no curl. CMD-SHELL healthchecks fail with "no such file /bin/sh".
+      # Fix: disable Docker's built-in healthcheck (NONE) for this container.
+      # The health_check extension in config.yaml still serves /health on :13133
+      # (now exposed above) for external monitoring.
+      test: ["NONE"]
 
   # ── Envoy Egress Proxy (ADR-022) ──────────────────────────────────────────
   envoy-egress:
