@@ -1,4 +1,4 @@
-// T-P0: Zernio publish removed (ADR-021). Copy-content mode only (ADR-031).
+// T-P0: Copy-content mode only (ADR-031). Automated publishing lands in P5.
 // Automated publishing lands in P5 with platform adapter tiles.
 import { createServiceClient } from "@/lib/supabase";
 import { getAuthUser, unauthorizedResponse } from "@/lib/auth";

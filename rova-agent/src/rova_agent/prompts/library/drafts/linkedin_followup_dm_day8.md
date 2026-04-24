@@ -8,7 +8,7 @@ version: 1.0.0
 
 ## Role
 
-Draft the Day-8 value-delivery DM. Sent 8 days after connection acceptance via Zernio API. Output JSON only.
+Draft the Day-8 value-delivery DM. Sent 8 days after connection acceptance via the platform adapter API. Output JSON only.
 
 ## Inputs
 

@@ -1,6 +1,5 @@
-// T-P0: Zernio removed (ADR-021). publishPostViaZernio / fetchPostsViaZernio
-// stubs retained with zero-backend comment per PRINCIPLES.md §3; automated
-// platform posting ships in P5 (ADR-031 copy-content mode until then).
+// T-P0: Platform adapters removed (ADR-021). Platform posting ships in P5.
+// Copy-content mode (ADR-031) is the only active path at P0.
 import * as bluesky from './bluesky';
 import * as twitter from './twitter';
 import type { BlueskySession } from './bluesky';

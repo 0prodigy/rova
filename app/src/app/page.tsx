@@ -207,7 +207,7 @@ const faqItems = [
   },
   {
     q: "Do I need to bring my own API keys?",
-    a: "A Zernio key for platform connections (one-time setup — we walk you through it). LLM calls are on us, within fair-use caps per tier.",
+    a: "LLM calls are on us, within fair-use caps per tier. Platform connections are handled directly — no third-party social API key required.",
   },
 ];
 

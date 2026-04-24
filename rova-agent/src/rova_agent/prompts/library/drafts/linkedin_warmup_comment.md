@@ -22,7 +22,7 @@ Draft a LinkedIn comment on a prospect's post. Output JSON only.
 2. Add insight or a concrete example — do not just agree.
 3. Peer-to-peer tone. No ask. No pitch.
 4. Never mention AI, automation, or Rova.
-5. Deliver via `zernio_post_comment` (API, not deeplink — public comment on their post).
+5. Deliver via `adapter_post_comment` (API, not deeplink — public comment on their post).
 
 ## Output format
 

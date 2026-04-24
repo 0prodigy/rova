@@ -112,7 +112,7 @@ class AccountRef(BaseModel):
     account_id: str
     platform: str
     username: str
-    # T-P0: zernio_account_id removed (ADR-021). P5 adapter_account_id replaces.
+    # T-P0: platform-specific account_id. P5 adapter_account_id replaces (ADR-021).
     adapter_account_id: str | None = None
 
 

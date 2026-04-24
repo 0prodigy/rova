@@ -3,10 +3,6 @@
  *
  * Requires: dev server running at http://localhost:3000
  * Uses Playwright. Run: npx playwright test e2e/accounts.spec.ts
- *
- * Mocks: The Zernio API key check is bypassed by injecting x-user-id header
- * in the useApi hook (dev/test fallback) and stubbing /api/zernio/api-key to
- * return { hasKey: true } so we can reach the grid without real credentials.
  */
 
 import { test, expect } from "@playwright/test";
@@ -15,13 +11,7 @@ const BASE_URL = process.env.TEST_BASE_URL ?? "http://localhost:3000";
 
 test.describe("Accounts page — 14-platform grid", () => {
   test.beforeEach(async ({ page }) => {
-    // Stub API endpoints so the grid renders without real Zernio credentials
-    await page.route("**/api/zernio/api-key", (route) =>
-      route.fulfill({ json: { hasKey: true } })
-    );
-    await page.route("**/api/zernio/accounts", (route) =>
-      route.fulfill({ json: { accounts: [] } })
-    );
+    // Stub API endpoints so the grid renders cleanly in tests
     await page.route("**/api/adapters", (route) =>
       route.fulfill({
         json: {
@@ -106,11 +96,6 @@ test.describe("Accounts page — 14-platform grid", () => {
   test("LinkedIn Connect button is enabled and triggers OAuth redirect", async ({
     page,
   }) => {
-    // Stub connect URL
-    await page.route("**/api/zernio/connect*", (route) =>
-      route.fulfill({ json: { authUrl: "https://linkedin.com/oauth/mock" } })
-    );
-
     const linkedInTile = page.locator("[data-platform='linkedin']");
     const connectBtn = linkedInTile.getByRole("button", { name: /connect/i });
 

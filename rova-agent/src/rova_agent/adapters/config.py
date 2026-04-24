@@ -1,8 +1,7 @@
 """
 Adapter registry configuration.
-T-P0: Zernio providers removed (ADR-021). SocialAdapter protocol defined but
-no platform providers registered — all platforms surface as "Coming soon"
-until capability tiles land in P5.
+T-P0: No platform providers registered — all platforms surface as "Coming soon"
+until capability tiles land in P5 (ADR-021, ADR-031).
 
 Platform adapters are accelerators (ADR-031), not prerequisites.
 """

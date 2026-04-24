@@ -18,10 +18,6 @@ const TEST_EMAIL = "test-delete@example.com";
 
 test.describe("Settings — Delete account", () => {
   test.beforeEach(async ({ page }) => {
-    // Stub the zernio key check to avoid infinite loading state.
-    await page.route("**/api/zernio/api-key", (r) =>
-      r.fulfill({ json: { hasKey: false } })
-    );
     // Stub the agent usage endpoint for the embedded KPI strip.
     await page.route("**/api/agent/usage", (r) =>
       r.fulfill({

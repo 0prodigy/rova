@@ -7,7 +7,7 @@
 --   2. app/src/lib/migrations/001_add_insights_columns.sql
 --   3. app/src/lib/migrations/002_add_instagram_facebook.sql
 --   4. app/src/lib/migrations/003_subscriptions.sql
---   5. app/src/lib/migrations/004_add_zernio_api_key.sql
+--   5. app/src/lib/migrations/004_add_zernio_api_key.sql  (legacy; dropped by 024)
 --   6. infra/supabase/migrations/005_agent_runs.sql
 --   7. infra/supabase/migrations/006_agent_observations.sql
 --   8. infra/supabase/migrations/007_agent_memory.sql
@@ -60,7 +60,7 @@ CREATE TYPE memory_kind AS ENUM (
 );
 CREATE TYPE usage_category AS ENUM (
   'llm_prompt', 'llm_completion', 'tavily', 'firecrawl',
-  'zernio_call', 'embedding', 'meta_graph_call', 'scraper_call'
+  'llm_call', 'embedding', 'meta_graph_call', 'scraper_call'
 );
 CREATE TYPE guardrail_category AS ENUM (
   'toxicity', 'brand_safety', 'rate_limit', 'budget', 'policy'
@@ -75,8 +75,7 @@ CREATE TABLE profiles (
   -- Subscription (denormalized from subscriptions table for fast access)
   subscription_tier   subscription_tier,  -- NULL = no active subscription
   trial_eligible      boolean NOT NULL DEFAULT false,
-  -- Zernio per-user API key
-  zernio_api_key      text,
+  -- platform_api_key: T-P0 removed (dropped by migration 024)
   -- Agent configuration
   brand_voice         jsonb,
   goal_params         jsonb,
@@ -104,8 +103,8 @@ CREATE TABLE social_accounts (
   insights_data      jsonb,
   insights_fetched_at timestamptz,
   insights_status    text DEFAULT 'pending',
-  -- Adapter layer (migration 012)
-  zernio_account_id  text,
+  -- Adapter layer (migration 012; deprecated column dropped by migration 024)
+  platform_account_id text,
   platform_user_id   text,
   provider_overrides jsonb NOT NULL DEFAULT '{}'
 );

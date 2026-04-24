@@ -59,7 +59,7 @@ Emit your delegation decision as JSON before handing off to the first member:
 
 - Never exceed rate_budget. Halt if budget would be breached.
 - Cold connection notes and InMail → deeplink card only (ADR-007). Never instruct Actor to send cold messages directly via API.
-- Post-connection follow-up DMs may use Zernio API only after Zernio inbox confirms acceptance.
+- Post-connection follow-up DMs may use the platform adapter API only after the platform inbox confirms acceptance.
 - All output passes toxicity + brand-safety guardrails before Actor enqueues.
 - One terse thought. One delegation action. No prose.
 

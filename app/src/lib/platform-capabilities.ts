@@ -54,7 +54,7 @@ export interface PlatformCapabilities {
 }
 
 // ---------------------------------------------------------------------------
-// The 14 platforms from zernio-sdk-ground-truth.md
+// Platform capability matrix (T-P0: copy_content mode; adapters land in P5)
 // ---------------------------------------------------------------------------
 
 export const PLATFORM_REGISTRY: PlatformCapabilities[] = [
@@ -69,25 +69,25 @@ export const PLATFORM_REGISTRY: PlatformCapabilities[] = [
       posts: {
         live: true,
         label: "Posts",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
       comments: {
         live: true,
         label: "Comments",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
       dms: {
         live: true,
         label: "DMs (1st-degree)",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
       follow: {
         live: true,
         label: "Follow",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
       analytics: {
@@ -118,25 +118,25 @@ export const PLATFORM_REGISTRY: PlatformCapabilities[] = [
       posts: {
         live: true,
         label: "Posts",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
       comments: {
         live: true,
         label: "Comments",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
       dms: {
         live: true,
         label: "DMs",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
       follow: {
         live: true,
         label: "Follow",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
       analytics: {
@@ -168,19 +168,19 @@ export const PLATFORM_REGISTRY: PlatformCapabilities[] = [
       posts: {
         live: false,
         label: "Posts",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
       comments: {
         live: false,
         label: "Comments",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
       dms: {
         live: false,
         label: "DMs",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
       analytics: {
@@ -201,13 +201,13 @@ export const PLATFORM_REGISTRY: PlatformCapabilities[] = [
       posts: {
         live: false,
         label: "Posts",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
       comments: {
         live: false,
         label: "Comments",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
       analytics: {
@@ -228,13 +228,13 @@ export const PLATFORM_REGISTRY: PlatformCapabilities[] = [
       posts: {
         live: false,
         label: "Posts",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
       analytics: {
         live: false,
         label: "Analytics",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
     },
@@ -249,13 +249,13 @@ export const PLATFORM_REGISTRY: PlatformCapabilities[] = [
       posts: {
         live: false,
         label: "Posts",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
       analytics: {
         live: false,
         label: "Analytics",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
     },
@@ -270,7 +270,7 @@ export const PLATFORM_REGISTRY: PlatformCapabilities[] = [
       posts: {
         live: false,
         label: "Posts",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
     },
@@ -285,13 +285,13 @@ export const PLATFORM_REGISTRY: PlatformCapabilities[] = [
       posts: {
         live: false,
         label: "Posts",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
       comments: {
         live: false,
         label: "Comments",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
     },
@@ -321,13 +321,13 @@ export const PLATFORM_REGISTRY: PlatformCapabilities[] = [
       posts: {
         live: false,
         label: "Posts",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
       search: {
         live: false,
         label: "Search",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
     },
@@ -342,7 +342,7 @@ export const PLATFORM_REGISTRY: PlatformCapabilities[] = [
       posts: {
         live: false,
         label: "Posts",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
     },
@@ -357,13 +357,13 @@ export const PLATFORM_REGISTRY: PlatformCapabilities[] = [
       posts: {
         live: false,
         label: "Posts",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
       dms: {
         live: false,
         label: "DMs",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
     },
@@ -378,7 +378,7 @@ export const PLATFORM_REGISTRY: PlatformCapabilities[] = [
       dms: {
         live: false,
         label: "DMs",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
     },
@@ -393,13 +393,13 @@ export const PLATFORM_REGISTRY: PlatformCapabilities[] = [
       posts: {
         live: false,
         label: "Posts",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
       analytics: {
         live: false,
         label: "Analytics",
-        provider: "Zernio",
+        provider: "copy_content",
         cost_tier: "vendor_free",
       },
     },

@@ -37,11 +37,6 @@ test.describe("Settings — UsageKpiStrip", () => {
       })
     );
 
-    // Stub zernio key so page renders past the loading spinner.
-    await page.route("**/api/zernio/api-key", (r) =>
-      r.fulfill({ json: { hasKey: true } })
-    );
-
     // Stub approval count badge.
     await page.route("**/api/agent/approvals**", (r) =>
       r.fulfill({ json: { count: 0, items: [] } })

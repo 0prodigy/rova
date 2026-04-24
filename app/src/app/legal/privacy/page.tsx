@@ -96,7 +96,7 @@ export default function PrivacyPage() {
             <ul className="list-disc pl-5 space-y-2">
               <li>Supabase (database, auth).</li>
               <li>Google Gemini (LLM calls).</li>
-              <li>Zernio (social-platform connectivity).</li>
+              <li>LiteLLM (LLM proxy gateway).</li>
               <li>Razorpay and Stripe (payments).</li>
               <li>Langfuse (LLM observability).</li>
             </ul>

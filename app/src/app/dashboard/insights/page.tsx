@@ -1,5 +1,5 @@
 "use client";
-// T-P0: Insights page removed Zernio integration (ADR-021).
+// T-P0: Insights page — full rebuild planned in P2 (ADR-021).
 // Full rebuild planned in P2 with Claude design skill (ADR-030).
 // Showing "Coming soon" per PRINCIPLES.md §3 feature-completeness rule.
 

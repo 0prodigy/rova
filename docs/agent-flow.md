@@ -71,8 +71,8 @@
 │  ┌─────────────────┐  ┌──────────────────┐  ┌──────────────────────┐   │
 │  │ agno_runtime.py │  │ guardrails/      │  │ adapters/            │   │
 │  │ PostgresDb      │  │ chain.py         │  │ registry.py          │   │
-│  │ get_team_storage│  │ toxicity.py      │  │ linkedin_zernio.py   │   │
-│  └─────────────────┘  │ brand_safety.py  │  │ instagram_zernio.py  │   │
+│  │ get_team_storage│  │ toxicity.py      │  │ linkedin_adapter.py  │   │
+│  └─────────────────┘  │ brand_safety.py  │  │ instagram_adapter.py │   │
 │                        └──────────────────┘  └──────────────────────┘   │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
@@ -151,7 +151,7 @@ POST /api/goals/activate ─── route.ts:POST()
   │  ▼
   │  STAGE: execute_action
   │  │  goal_loop.py:execute_action()
-  │  │  adapters/registry.py → linkedin_zernio.py (or deeplink)
+  │  │  adapters/registry.py → linkedin_adapter.py (or deeplink)
   │  │  Writes: agent_observations, intent_log
   │  │  Emits:  rova/goal.activated {stage: "record_outcome"}
   │  │
@@ -225,14 +225,14 @@ POST /api/goals/activate ─── route.ts:POST()
 | **F-07 Agent** | | |
 | `agents/f07/team.py` | `build_f07_team()` | Agno Team (5 agents: Leader, Discoverer, Drafter, Actor, Reflector) |
 | `agents/f07/handlers.py` | `run_tick()`, `_synthesise_f07_state()` | Orchestrate one tick |
-| `agents/f07/preflight.py` | `run_preflight()` | F07-specific checks (LinkedIn + Zernio key) |
+| `agents/f07/preflight.py` | `run_preflight()` | F07-specific checks (LinkedIn platform prereqs) |
 | `agents/f07/state.py` | `F07State` | Tick-level snapshot |
 | **Guardrails** | | |
 | `guardrails/__init__.py` | `guard_output()` | Entry point |
 | `guardrails/chain.py` | `run_chain()` | Toxicity + brand safety pipeline |
 | **Adapters** | | |
 | `adapters/registry.py` | `get_registry()`, `resolve()` | Platform adapter resolution |
-| `adapters/providers/linkedin_zernio.py` | `LinkedInZernioProvider` | LinkedIn via Zernio API |
+| `adapters/providers/linkedin_adapter.py` | `LinkedInProvider` | LinkedIn via platform adapter (P5) |
 
 ### Database Tables
 
@@ -244,7 +244,7 @@ POST /api/goals/activate ─── route.ts:POST()
 | `agent_observations` | goal_loop.py (every step) | observations API, dashboard |
 | `agent_steps` | goal_loop.py (every step) | — |
 | `approval_queue` | goal_loop.py (enqueue) | approvals API, triggers.py |
-| `social_accounts` | Zernio sync | preflight_checks() |
+| `social_accounts` | platform adapter sync | preflight_checks() |
 | `agent_memory_long` | learn step | discovery/draft prompts |
 | `usage_events` | LLM calls | handlers.py (cost check) |
 
@@ -257,4 +257,4 @@ POST /api/goals/activate ─── route.ts:POST()
 | `rova/approval.decided` | approve/reject API routes | approval-decided-handler, f07/f08 `wait_for_approval` |
 | `rova/approval.pending` | `_emit_approval_notification()` | (UI notification, not consumed by functions) |
 | `rova/run.halted` | `_emit_halt_event()` | (UI notification) |
-| `rova/outcome.observed` | Zernio webhooks / polling | outcome-observed-handler |
+| `rova/outcome.observed` | platform adapter webhooks / polling | outcome-observed-handler |

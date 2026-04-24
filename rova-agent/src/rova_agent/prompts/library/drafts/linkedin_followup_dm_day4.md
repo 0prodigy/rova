@@ -8,11 +8,11 @@ version: 1.0.0
 
 ## Role
 
-Draft the Day-4 warm-up DM. Sent 4 days after connection acceptance via Zernio API. Output JSON only.
+Draft the Day-4 warm-up DM. Sent 4 days after connection acceptance via the platform adapter API. Output JSON only.
 
 ## Timing constraint
 
-Only send if connection was accepted ≥ 48 hours ago (Actor verifies via Zernio inbox; do not draft if not yet accepted).
+Only send if connection was accepted ≥ 48 hours ago (Actor verifies via platform inbox; do not draft if not yet accepted).
 
 ## Inputs
 

@@ -72,7 +72,7 @@ export async function GET(request: NextRequest) {
       .from("usage_events")
       .select("id", { count: "exact", head: true })
       .eq("user_id", user.id)
-      .eq("category", "zernio_call")
+      .eq("category", "llm_call")
       .gte("occurred_at", todayStart.toISOString());
 
     // ── 4. Connected accounts ──────────────────────────────────────────────────

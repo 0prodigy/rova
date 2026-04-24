@@ -28,7 +28,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   llm_completion: "LLM completion",
   tavily: "Tavily search",
   firecrawl: "Firecrawl scrape",
-  // zernio_call removed (ADR-021)
+  llm_call: "Agent actions",
   embedding: "Embeddings",
   meta_graph_call: "Meta Graph",
   scraper_call: "Scraper",

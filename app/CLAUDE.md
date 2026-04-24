@@ -4,7 +4,7 @@
 - Do NOT update global memory (~/.claude/projects/.../memory/) for this project
 - Only use local project files for persistence
 
-# Product: SocialClaw (deployed at zernio.com)
+# Product: Rova (T-P0 pivot; pre-pivot alias was SocialClaw)
 
 # Supabase Setup
 - URL: stored in `.env.local` as `NEXT_PUBLIC_SUPABASE_URL`
@@ -25,7 +25,7 @@ npm run dev
 
 ## End-to-End Setup
 1. `npm install` — install all dependencies
-2. Set real values in `.env.local` (Supabase URL + keys, RAZORPAY_KEY_ID + RAZORPAY_KEY_SECRET + NEXT_PUBLIC_RAZORPAY_KEY_ID, GEMINI_API_KEY) — Zernio API key is per-user (entered in Settings), not a global env var
-3. Run SQL schema from `src/lib/schema.sql` in Supabase SQL Editor
-4. Run migrations in order: `001_add_insights_columns.sql`, `002_add_instagram_facebook.sql`, `003_subscriptions.sql`, `004_add_zernio_api_key.sql`
+2. Set real values in `.env.local` (Supabase URL + keys, RAZORPAY_KEY_ID + RAZORPAY_KEY_SECRET + NEXT_PUBLIC_RAZORPAY_KEY_ID, GEMINI_API_KEY)
+3. Run `supabase start` + `supabase db reset` to apply all migrations via the CLI
+4. Migrations are in `infra/supabase/migrations/` (canonical) — do not apply `app/src/lib/migrations/` via CLI
 5. `npm run dev` — start Next.js dev server at http://localhost:3000

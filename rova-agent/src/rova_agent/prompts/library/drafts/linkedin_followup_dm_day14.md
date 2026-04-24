@@ -8,7 +8,7 @@ version: 1.0.0
 
 ## Role
 
-Draft the Day-14 final-touch DM. Sent 14 days after connection acceptance via Zernio API. This is the last automated touch; if no reply, switch to email or mark inactive. Output JSON only.
+Draft the Day-14 final-touch DM. Sent 14 days after connection acceptance via the platform adapter API. This is the last automated touch; if no reply, switch to email or mark inactive. Output JSON only.
 
 ## Inputs
 

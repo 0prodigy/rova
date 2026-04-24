@@ -1,5 +1,5 @@
 "use client";
-// T-P0: Accounts page removed Zernio integration (ADR-021).
+// T-P0: Accounts page — platform adapter tiles land in P5 (ADR-021).
 // Platform adapter tiles land in P5 as accelerator capabilities (ADR-031).
 // Full rebuild in P2 (Claude design skill, ADR-030).
 // Showing "Coming soon" per PRINCIPLES.md §3.

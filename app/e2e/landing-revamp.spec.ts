@@ -44,9 +44,10 @@ test.describe("Landing revamp (T-W5-04)", () => {
     ).toBeVisible();
   });
 
-  test("footer does not contain 'Powered by Zernio'", async ({ page }) => {
+  test("footer does not contain old partner attribution", async ({ page }) => {
     await page.goto("/");
     const body = page.locator("body");
+    // Guard: old partner branding must not appear on the landing page (ADR-021).
     await expect(body).not.toContainText("Powered by Zernio");
   });
 
