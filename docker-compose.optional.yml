@@ -1,0 +1,62 @@
+# ── Rova Optional / Paid Vendor Services ─────────────────────────────────────
+# ADR-030: These services are NOT on the required path (core-path invariant).
+# They are opt-in capabilities that accelerate specific goal types.
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.optional.yml up -d
+#
+# Services defined here (ALL COMMENTED OUT — add keys + uncomment to enable):
+#   e2b-sandbox       — E2B cloud sandbox (requires E2B API key)
+#   modal-worker      — Modal.com GPU/compute worker (requires Modal token)
+#   browserbase       — Managed browser infra (requires Browserbase API key)
+#   comfyui-gpu       — ComfyUI GPU image/video generation (requires GPU host)
+# ─────────────────────────────────────────────────────────────────────────────
+
+# services:
+#
+#   # ── E2B Cloud Sandbox (ADR-022 opt-in) ──────────────────────────────────
+#   # Uncomment when E2B_API_KEY is set in .env.local
+#   # e2b-sandbox:
+#   #   image: e2bdev/e2b:latest            # TODO: pin version when GA
+#   #   container_name: rova-e2b-sandbox
+#   #   environment:
+#   #     E2B_API_KEY: ${E2B_API_KEY}       # Required: obtain from e2b.dev
+#   #   networks:
+#   #     - rova-net
+#
+#   # ── Modal Worker (ADR-030 opt-in) ───────────────────────────────────────
+#   # Modal is deployed as a cloud function, not a local container.
+#   # This entry is a placeholder for the modal_app.py deploy target.
+#   # To activate: `modal serve rova-agent/modal_app.py`
+#   # modal-worker: {}  # Not a Docker service — Modal deploys to the cloud.
+#
+#   # ── Browserbase (ADR-023 opt-in) ─────────────────────────────────────────
+#   # Managed browser infra for high-scale scraping / anti-bot scenarios.
+#   # Uncomment when BROWSERBASE_API_KEY is set in .env.local.
+#   # No local container — Browserbase is cloud-hosted.
+#   # browserbase: {}  # Cloud-only, no local image.
+#
+#   # ── ComfyUI GPU worker (ADR-029 opt-in) ──────────────────────────────────
+#   # Requires: NVIDIA GPU host + Docker runtime with GPU support.
+#   # Uncomment when GPU hardware is available.
+#   # comfyui-gpu:
+#   #   image: ghcr.io/ai-dock/comfyui:latest   # TODO: pin version
+#   #   container_name: rova-comfyui
+#   #   deploy:
+#   #     resources:
+#   #       reservations:
+#   #         devices:
+#   #           - driver: nvidia
+#   #             count: 1
+#   #             capabilities: [gpu]
+#   #   environment:
+#   #     COMFYUI_PORT: "8188"
+#   #   ports:
+#   #     - "8188:8188"
+#   #   volumes:
+#   #     - comfyui_models:/opt/ComfyUI/models
+#   #   networks:
+#   #     - rova-net
+#
+# volumes:
+#   comfyui_models:
