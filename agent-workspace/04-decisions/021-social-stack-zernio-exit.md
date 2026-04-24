@@ -1,66 +1,77 @@
 # ADR-021 — Social platform stack + Zernio exit sequencing
 
-**Status:** PROPOSED — awaiting human sign-off (touches live-user flows).
+**Status:** ACCEPTED — 2026-04-25.
 **Owner:** rova-planner.
-**Depends on research:** `agent-workspace/05-research/social-platform-stack.md`.
+**Depends on:** ADR-031 (capability doctrine — platforms are accelerators), `agent-workspace/05-research/social-platform-stack.md`.
 
 ## Context
-User mandate: total exit from Zernio. No single OSS replacement covers all 13 platforms. Live user state today: Zernio is the connection layer for Twitter/LinkedIn/Instagram/Facebook via per-user API keys. Ripping it out before replacements are proven would break working flows. This ADR touches live code and per-user data, which is why it requires explicit sign-off before being ACCEPTED.
+User mandates total exit from Zernio. Under ADR-031, platforms are now accelerators, not prerequisites — which changes both risk profile and sequencing. No existing user base to protect means we can rip Zernio in one shot rather than dual-run. F-07 ("10 interview calls") and F-08 ("IG brand collabs") must both complete end-to-end in **copy-content mode** before any platform-automation work starts.
 
-## Proposed decision
-**Quarantine Zernio behind a `SocialAdapter` implementation; replace one platform at a time with an OSS or direct-API alternative; delete the Zernio adapter once no platform depends on it.**
+## Decision
 
-### Adapter shape
+### 1. Oneshot Zernio removal (user directive)
+Because there is no live user base to preserve, Zernio is **removed in one shot** as part of P0/P1, not migrated. Specifically:
+- `ZERNIO_API_KEY` env removed.
+- `app/src/lib/zernio.ts` + all `app/src/app/api/zernio/**` routes deleted.
+- `rova-agent/src/rova_agent/adapters/providers/*_zernio.py` deleted.
+- `profiles.zernio_api_key` column dropped (migration).
+- All Zernio-specific UI (account-connect tile, settings Zernio-API-key card) removed.
+- Any Zernio-sourced connected-account rows are truncated (no preservation; no users to protect).
+
+### 2. `SocialAdapter` protocol stays (for the accelerator capabilities)
 ```python
 class SocialAdapter(Protocol):
-    platform: Platform                # "bluesky" | "linkedin" | "instagram" | ...
-    capabilities: set[Capability]     # "connect" | "post" | "dm" | "follow" | "comment" | ...
+    platform: Platform
+    capabilities: set[Capability]
     async def connect(self, user_id: UUID) -> AuthSession: ...
     async def post(self, req: PostRequest) -> PostResult: ...
     async def dm(self, req: DMRequest) -> DMResult: ...
-    # + per-capability methods
+    # Every adapter MUST also expose:
+    async def preview(self, req: ActionRequest) -> CopyPayload: ...
 ```
-Existing code paths are refactored behind this protocol without changing behaviour (wave W5-compat). All new platform work goes through the protocol.
+Every adapter implements `preview()` that returns a `CopyPayload` (text + destination URL + any media) regardless of whether the capability is connected. This is the copy-content fallback mandated by ADR-031 — it exists even for disconnected users.
 
-### Proposed sequencing
-| Order | Platform | Replacement path | Notes |
-|-------|----------|------------------|-------|
-| 1 | **Bluesky** | Direct AT Protocol client (OSS, `atproto` Python) | Lowest risk, already partially wired in existing code. |
-| 2 | **Instagram + Facebook** | Meta Graph API direct (already have tokens via Zernio OAuth — migrate storage, no user re-auth needed) | Moderate risk; requires migration of token storage + re-scoping. |
-| 3 | **LinkedIn (core)** | `browser-use` + self-hosted Playwright for connection + DM + post actions (ADR-023) | Highest risk; needs rate-limit + account-safety research before implementer work. |
-| 3b | **LinkedIn (opt-in upgrade)** | Unipile paid API (opt-in) | Never on core path. |
-| 4 | **Twitter/X** | Direct v2 API + OAuth 2.0 (already partially wired) | |
-| 5 | **Remove ZernioAdapter.** | Delete adapter, delete `zernio_api_key` column, remove Zernio env. | After no platform depends on it. |
-| 6 | **Postiz self-host (opt-in)** | For users who want a feed-management UI beyond what Rova provides. | Never required for core flows. |
+### 3. Platform implementation sequencing — goal-driven, not platform-driven
+Under ADR-031 priority is **goals, not platforms.** The new wave plan is:
+- **P1 goal-first wave:** ship a capability-free reference goal end-to-end (proposed: "get me N interview calls" via job-portal scrape + browser-apply + resume-tailoring + copy-content outreach). No platform adapter required.
+- **Then, in parallel and independent of each other**, these platform capabilities land as accelerator tiles:
 
-### Migration safety
-- Each step ships with a dual-run period: the new adapter runs alongside Zernio behind a per-user feature flag; on parity confirmation, flag flips; Zernio path becomes dead code.
-- Token / credential migration is one-way and destructive only after the dual-run confirms success for the given user.
-- User-visible UI shows "Migrating to direct connection" for the 24h window the flag is mid-flip. No silent re-auth.
+| Capability | Core path | Opt-in upgrade |
+|------------|-----------|----------------|
+| **Bluesky** | Direct AT Protocol client (OSS `atproto` Python) | — |
+| **Instagram + Facebook** | Meta Graph API direct, **one-time user re-auth** (no Zernio-goodwill migration) | — |
+| **LinkedIn** | `browser-use` + self-hosted Playwright (ADR-022/023). Loud failure surface when anti-automation triggers. | Unipile (paid) |
+| **Twitter/X** | Direct v2 API + OAuth 2.0 | — |
+| **Job portals** (capability-free goal mechanism) | `browser-use` + targeted scrapers for 3–5 portals (to be chosen in P1 scout) | — |
+| **Google Search Console, Meta Business, Analytics** | Access-request flow per ADR-031 — agent drafts the request, user approves | — |
 
-### Out of scope for this ADR
-- Threads / TikTok / YouTube / Pinterest — deferred to post-v1 per mission brief. UI tiles show "Coming soon" with no backend.
+Order within the parallel band is dictated by which goals users actually set, not by our guess. No platform is on the critical path for v1 ship.
 
-## Open questions for human sign-off
-1. **Cold-outreach on LinkedIn via browser-use** carries account-safety risk (LinkedIn has strong anti-automation). Is this acceptable in v1, or do we want Unipile-paid as the **default** LinkedIn path and document Rova as "BYOK for LinkedIn connection provider"?
-2. **Meta token migration** — re-auth vs back-channel token copy. Is user re-auth acceptable, or must we migrate without user action?
-3. **Sequencing order** — is Bluesky→Meta→LinkedIn the right order, or should LinkedIn go first because F-07 is the primary v1 goal and its end-to-end is the riskiest path?
+### 4. LinkedIn specifically (user answer "1a" + fallback rule)
+- **browser-use is the core-path LinkedIn adapter.** Core-path invariant stays clean.
+- **Unipile is the opt-in paid upgrade** surfaced in UI when (a) the user opts into it or (b) browser-use repeatedly hits anti-automation blockers for this user.
+- **Universal copy-content fallback** is always present, so a LinkedIn-disconnected user can complete F-07 end-to-end by copying draft messages and confirming sends. This is the ship-fast path.
+- Anti-automation blockers surface loudly in the operator UI per ADR-031.
+
+### 5. Meta token strategy (user answer "2")
+- **No migration.** Zernio-held Meta tokens are discarded with Zernio removal.
+- First-use of Meta capabilities triggers a fresh Meta OAuth flow (Graph API v21.0+). One-time, transparent, no coupling to Zernio's cooperation.
+
+## Consequences
+- P0/P1 tickets add a **Zernio rip ticket** (T-P0-zernio-rip) with migration + route deletion + env removal.
+- The platform-accelerator waves (IG/Meta, Twitter, LinkedIn, Bluesky) are independent workstreams started in parallel after P1 is green.
+- The flagship reference goal for P1 is **"get me N interview calls"**, completable in copy-content mode without a single connected social account. F-07 PRD stays, but the v1 ship bar is this capability-free path.
+- F-08 (IG collabs) remains v1 scope but its ship-bar is also copy-content-first; IG adapter is an accelerator added when the IG wave lands.
+- Every adapter must implement `preview()` — PR review blocks if missing.
 
 ## Alternatives considered
-1. **Rip Zernio immediately.** Rejected — breaks live users.
-2. **Build our own Rova-hosted multi-platform API.** Rejected — scope too large; violates OSS-first.
-3. **Stay on Zernio indefinitely.** Rejected — user mandate.
-
-## Consequences (if accepted)
-- New `platform_adapters_v2` table or schema extension recording per-user adapter preference + migration status.
-- Each step is a wave. Dual-run + flag-flip adds ~1 week per platform.
-- LinkedIn via browser-use requires ADR-022 (sandbox) and ADR-023 (browser) to be in place first.
-- Final Zernio removal drops `ZERNIO_API_KEY` env, the `zernio.ts` / `zernio.py` clients, `profiles.zernio_api_key`, and several routes.
+1. **Dual-run Zernio during migration.** Rejected — user confirmed no users to protect, oneshot is simpler and honest.
+2. **Platform-first sequencing.** Rejected — contradicts ADR-031.
+3. **Unipile as LinkedIn core default.** Rejected — violates core-path invariant for v1 LinkedIn flows; kept as opt-in upgrade.
+4. **Skip LinkedIn entirely in v1.** Rejected — it's still a high-value accelerator even if not required.
 
 ## References
+- ADR-031 capability doctrine.
 - `agent-workspace/05-research/social-platform-stack.md`
-- Existing code: `app/src/lib/zernio.ts`, `rova-agent/src/rova_agent/adapters/providers/*`
-- Prior ADR-006 platform adapter pattern (in archive) — superseded by this.
-
-## Decision log
-- 2026-04-25: Proposed. Awaiting human answers to the three open questions above before marking ACCEPTED.
+- Prior ADR-006 (archived) — superseded.
+- User directive 2026-04-25 answers (1a, 2b, 3: goal-driven not platform-driven).
