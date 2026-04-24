@@ -23,15 +23,22 @@ This is NOT a regression — pre-M7 the same query used `zernio_call` which woul
 
 **Action:** `T-BACKLOG-002` queued in `tickets.md`. New migration will add `llm_call` to the ENUM + backfill semantics decided at that ticket time.
 
-## 4. Live E2E — **COMPLETED WITH FINDINGS**
+## 4. Live E2E — **PARTIAL; integration gaps ticketed to M8**
 
-E2E execution completed 2026-04-25 19:20 UTC. Key results:
-- ✅ **Migrations**: All 22 migrations applied successfully (migration index 001-004 were missing, created)
-- ✅ **Seeding**: Test user seed via docker exec psql completed
-- ✅ **Core services**: rova-agent, rova-web, litellm, otel-collector, redis all healthy
-- ⚠️ **ClickHouse**: Startup timeout (even with 60s start_period + 20 retries). Observability component only; not blocking agent execution.
+Run executed multiple times 2026-04-25. Progression through `./scripts/run-user-flow.sh`:
 
-The stack is ready for development. ClickHouse (Langfuse traces) can be addressed post-merge as infrastructure optimization.
+- ✅ Steps 1–7: build, supabase start, migrations (25/25), seed, env export, docker compose up, health polls (rova-agent, rova-web, litellm).
+- ✅ Step 8: `POST /goal` returns `run_id`; `agent_runs` row written with `status='running'`, `current_node_id='plan'`.
+- ❌ Step 9: run never advances past `running`. Inngest receives the `goal.submitted` event and invokes the function, but `POST /api/inngest?fnId=rova-agent-smoke-goal&stepId=step` returns 500 with `ServerRequest` Pydantic errors (missing `ctx`, `steps`, `use_api`). Root cause: Inngest Python SDK 0.5.18 ↔ Inngest CLI 1.18.0 protocol mismatch — filed as T-P0-M8-b.
+
+Additional issues found and handed off:
+- T-P0-M8-a — baseline migrations 001–004 were missing; implementer wrote them from FK errors rather than `app/src/lib/schema.sql`; audit pending.
+- T-P0-M8-c — ClickHouse port-collision on Mac Docker; Langfuse deps relaxed.
+- T-P0-M8-d — LiteLLM `/health` requires master key in v1.81+; switched to `/health/liveliness`. `store_model_in_db` config contradicted env scope.
+- T-P0-M8-e — OTel collector DNS resolution loops in agent logs.
+- T-P0-M8-f — `INNGEST_SIGNING_KEY` must be hex (SDK crashes at `bytearray.fromhex()`).
+
+Wave 1 closes on M7 evidence (pytest 3/3, npm build, zero active-code Zernio, migrations apply). The smoke goal executing end-to-end is **not** a wave-1 criterion; it is an M8 integration deliverable. See `wave1-close-brief.md`.
 
 ## T-P0 overall status after M7
 

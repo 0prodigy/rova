@@ -77,7 +77,7 @@ async def submit_goal(req: GoalRequest, request: Request) -> GoalResponse:
                 data={"run_id": run_id, "user_id": user_id, "prompt": prompt},
             )
         )
-        logger.info("goal.event_sent", run_id=run_id, event="goal.submitted")
+        logger.info("goal.event_sent", run_id=run_id, event_name="goal.submitted")
     except Exception as exc:
         logger.error("goal.event_send_failed", run_id=run_id, error=str(exc))
         # Don't fail the request — the run row exists; caller can poll or retry

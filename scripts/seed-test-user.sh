@@ -23,14 +23,14 @@ log() { echo "[seed-test-user.sh] $*"; }
 
 log "Seeding smoke-goal test user (user_id=${TEST_USER_ID}) ..."
 
-# Use docker exec to run psql inside the supabase postgres container
+# Use docker exec -i to run psql inside the supabase postgres container
+# with stdin forwarded (required for heredoc input).
 # This avoids requiring psql to be installed on the host.
-docker exec supabase_db_social-agent psql \
+docker exec -i supabase_db_social-agent psql \
   -U "${PGUSER}" -d "${PGDATABASE}" \
   <<SQL
--- Ensure auth.users row exists (Supabase-style). In local Supabase dev
--- auth.users is managed by GoTrue; in vanilla Postgres we create a stub.
-DO \$\$
+-- Ensure auth.users row exists (Supabase-style).
+DO \$do\$
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.tables
              WHERE table_schema='auth' AND table_name='users') THEN
@@ -44,7 +44,7 @@ BEGIN
     ON CONFLICT (id) DO NOTHING;
   END IF;
 END
-\$\$;
+\$do\$;
 
 -- Public profile row (created by Supabase trigger normally)
 INSERT INTO profiles (id, created_at, updated_at)

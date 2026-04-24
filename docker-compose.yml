@@ -117,7 +117,7 @@ services:
     networks:
       - rova-net
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:4000/health || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4000/health/liveliness || exit 1"]
       interval: 15s
       timeout: 10s
       retries: 5
@@ -226,7 +226,7 @@ services:
       langfuse-postgres:
         condition: service_healthy
       langfuse-clickhouse:
-        condition: service_healthy
+        condition: service_started
       langfuse-minio:
         condition: service_started
       redis:
@@ -266,7 +266,7 @@ services:
       langfuse-postgres:
         condition: service_healthy
       langfuse-clickhouse:
-        condition: service_healthy
+        condition: service_started
       redis:
         condition: service_healthy
     networks:
@@ -367,8 +367,12 @@ services:
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-local-dev}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       INNGEST_BASE_URL: http://inngest-dev:8288
-      INNGEST_SIGNING_KEY: ${INNGEST_SIGNING_KEY:-local-signing-key}
+      # Inngest signing key MUST be hex (Python SDK hashes it with fromhex()).
+      # For local dev, provide a 64-char hex dummy so the SDK validates.
+      INNGEST_SIGNING_KEY: ${INNGEST_SIGNING_KEY:-signkey-test-0000000000000000000000000000000000000000000000000000000000000000}
       INNGEST_EVENT_KEY: ${INNGEST_EVENT_KEY:-local-event-key}
+      # Dev mode: disables signing key enforcement on the Inngest dev server.
+      INNGEST_DEV: "1"
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
     extra_hosts:
       - "host.docker.internal:host-gateway"

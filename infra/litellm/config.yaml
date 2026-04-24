@@ -18,8 +18,10 @@
 
 general_settings:
   master_key: ${LITELLM_MASTER_KEY}
-  store_model_in_db: true
-  database_url: ${DATABASE_URL}
+  # T-P0 smoke scope: no DB-backed model store. Config-file-only routing.
+  # To enable admin UI + dynamic model management, set store_model_in_db: true
+  # AND provide a valid DATABASE_URL to the litellm service.
+  store_model_in_db: false
 
 litellm_settings:
   # Langfuse callback for every LLM call (ADR-028 §Layer-3)

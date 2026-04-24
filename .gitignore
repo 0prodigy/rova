@@ -77,3 +77,10 @@ app/next-env.d.ts
 app/*.tsbuildinfo
 app/.env*
 !app/.env.example
+
+# Supabase CLI local state
+supabase/.branches/
+supabase/.temp/
+
+# Claude Code scheduler lock
+.claude/scheduled_tasks.lock
