@@ -40,6 +40,7 @@ Binding protocols for all agents working on Rova. Written 2026-04-25. Update via
 - Resolves stuck loops by solving personally + writing a playbook.
 - Never writes implementation code directly; exceptions only via an "operator playbook" (e.g. a Supabase-CLI runbook) that implementers then follow.
 - Scouts research-shaped questions; never confuses research with implementation.
+- **Pre-flight before spawning implementer:** confirm `.claude/settings.local.json` permissions cover the commands the ticket will need. Baseline set for infra tickets: `git:*`, `docker:*`, `supabase:*`, `npm:*`, `npx:*`, `node:*`, `python:*`, `python3:*`, `uv:*`, `pip:*`, `pytest:*`, `mkdir:*`, `rm:*`, `mv:*`, `cp:*`, `chmod:*`, `touch:*`, `cat:*`, `head:*`, `tail:*`, `grep:*`, `find:*`, `awk:*`, `sed:*`, `curl:*`, `lsof:*`, `kill:*`, `psql:*`, `diff:*`. Sub-agents do not inherit `bypassPermissions`; explicit allowlist entries are required.
 
 ## 6. Security reviewer duties
 - Review at end of every wave (not every ticket).
