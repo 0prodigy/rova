@@ -3,13 +3,14 @@
 # Idempotent: safe to re-run; uses ON CONFLICT DO NOTHING.
 # Requires: DATABASE_URL or POSTGRES_* env vars pointing to a running Postgres.
 #
-# Defaults to the local docker-compose Postgres on port 5432.
+# Defaults to the Supabase-local Postgres on port 54322.
+# Run `supabase start` + `supabase db reset --no-seed` before running this.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-PGHOST="${PGHOST:-localhost}"
-PGPORT="${PGPORT:-5432}"
+PGHOST="${PGHOST:-127.0.0.1}"
+PGPORT="${PGPORT:-54322}"
 PGUSER="${PGUSER:-postgres}"
 PGPASSWORD="${PGPASSWORD:-postgres}"
 PGDATABASE="${PGDATABASE:-postgres}"

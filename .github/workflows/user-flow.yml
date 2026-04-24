@@ -9,18 +9,12 @@ on:
 
 env:
   # Use Anthropic for the smoke LLM call (secret from repo/org)
-  ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+  ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY_TEST }}
   # LiteLLM master key (any non-empty value works locally)
   LITELLM_MASTER_KEY: sk-litellm-ci-master
   # Langfuse local dev keys
   LANGFUSE_PUBLIC_KEY: pk-lf-local-dev
   LANGFUSE_SECRET_KEY: sk-lf-local-dev
-  # Supabase-style Postgres (docker-compose brings this up)
-  PGHOST: localhost
-  PGPORT: 5432
-  PGUSER: postgres
-  PGPASSWORD: postgres
-  PGDATABASE: postgres
   # Skip docker build step — we build via docker compose up --build
   ROVA_SKIP_BUILD: "1"
 
@@ -28,11 +22,17 @@ jobs:
   smoke-goal:
     name: E2E smoke goal (T-P0)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # Install Supabase CLI — required for `supabase start` + `supabase db reset`
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
 
       # Cache Docker buildx layers for faster rebuilds
       - name: Set up Docker Buildx
@@ -81,14 +81,19 @@ jobs:
         run: npm ci
         working-directory: app
 
-      # Run the full E2E flow
+      # Start Supabase local stack (Postgres on 54322, API on 54321)
+      - name: Start Supabase local
+        run: supabase start
+
+      # Run the full E2E flow (supabase db reset + seed + compose + smoke + tear down)
       - name: Run E2E smoke goal
         run: ./scripts/run-user-flow.sh
         env:
           AGENT_URL: http://localhost:8000
           WEB_URL: http://localhost:3000
           LITELLM_URL: http://localhost:4000
-          LANGFUSE_URL: http://localhost:4200
+          LANGFUSE_URL: http://localhost:3002
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY_TEST }}
 
       # Upload logs on failure for debugging
       - name: Collect docker logs on failure

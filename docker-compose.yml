@@ -3,12 +3,12 @@
 # Paid/GPU services live in docker-compose.optional.yml.
 #
 # Services:
-#   postgres          — Primary DB + pgvector          (port 5432)
 #   redis             — Cache + queues                 (port 6379)
 #   inngest-dev       — Inngest local event bus        (port 8288)
 #   litellm           — LLM proxy gateway (ADR-024)    (port 4000)
 #   langfuse-clickhouse — Analytics DB for Langfuse    (port 8123)
 #   langfuse-minio    — Blob storage for Langfuse      (port 9090)
+#   langfuse-postgres — Langfuse backing DB only       (port not exposed)
 #   langfuse-web      — Langfuse UI + API              (port 3002)
 #   langfuse-worker   — Langfuse background worker     (port 3030)
 #   otel-collector    — OTel collector                 (port 4317/4318)
@@ -17,7 +17,14 @@
 #   rova-agent        — FastAPI agent runtime          (port 8000)
 #   rova-web          — Next.js frontend               (port 3000)
 #
+# NOTE: The app database is Supabase-local, NOT a service in this compose file.
+#   Run `supabase start` before `docker compose up`. App services connect to
+#   the Supabase-local Postgres via host.docker.internal:54322.
+#   langfuse-postgres is ONLY for Langfuse's own internal data.
+#
 # Usage:
+#   supabase start          # start Supabase local stack (Postgres on 54322)
+#   supabase db reset --no-seed
 #   cp .env.example .env.local
 #   # Set at minimum: ANTHROPIC_API_KEY (or another supported LLM key)
 #   docker compose up -d
@@ -33,7 +40,6 @@ networks:
     driver: bridge
 
 volumes:
-  postgres_data:
   redis_data:
   inngest_data:
   langfuse_pg_data:
@@ -43,28 +49,6 @@ volumes:
 
 # ─────────────────────────────────────────────────────────────────────────────
 services:
-
-  # ── PostgreSQL with pgvector ───────────────────────────────────────────────
-  postgres:
-    image: pgvector/pgvector:pg16
-    container_name: rova-postgres
-    restart: unless-stopped
-    ports:
-      - "5432:5432"
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-      POSTGRES_DB: ${POSTGRES_DB:-rova}
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    networks:
-      - rova-net
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-rova}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 15s
 
   # ── Redis ─────────────────────────────────────────────────────────────────
   redis:
@@ -115,7 +99,6 @@ services:
     command: ["--config", "/app/config.yaml", "--host", "0.0.0.0", "--port", "4000"]
     environment:
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-rova-local-master}
-      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-rova}
       REDIS_URL: redis://redis:6379
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
@@ -123,10 +106,12 @@ services:
       LANGFUSE_HOST: http://langfuse-web:3000
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-local-dev}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-local-dev}
-      STORE_MODEL_IN_DB: "True"
+      # STORE_MODEL_IN_DB=False: T-P0 smoke scope uses config.yaml only.
+      # Set True and provide DATABASE_URL if LiteLLM admin UI model management is needed.
+      STORE_MODEL_IN_DB: "False"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
-      postgres:
-        condition: service_healthy
       redis:
         condition: service_healthy
     networks:
@@ -368,7 +353,12 @@ services:
         required: false
     environment:
       ROVA_ENV: ${ROVA_ENV:-local}
-      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-rova}
+      # App DB is Supabase-local; run `supabase start` before docker compose up.
+      # On Linux, host.docker.internal resolves via extra_hosts below.
+      DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@host.docker.internal:54322/postgres}
+      SUPABASE_URL: ${SUPABASE_URL:-http://host.docker.internal:54321}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
       REDIS_URL: redis://redis:6379
       LITELLM_BASE_URL: http://litellm:4000
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-rova-local-master}
@@ -380,9 +370,9 @@ services:
       INNGEST_SIGNING_KEY: ${INNGEST_SIGNING_KEY:-local-signing-key}
       INNGEST_EVENT_KEY: ${INNGEST_EVENT_KEY:-local-event-key}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
-      postgres:
-        condition: service_healthy
       redis:
         condition: service_healthy
       litellm:
@@ -415,6 +405,13 @@ services:
       ROVA_AGENT_URL: http://rova-agent:8000
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
       NEXT_PUBLIC_ROVA_DEV_PREVIEW: ${NEXT_PUBLIC_ROVA_DEV_PREVIEW:-0}
+      # Supabase-local: spun up by `supabase start` outside compose.
+      # On Linux, host.docker.internal resolves via extra_hosts below.
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-http://host.docker.internal:54321}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       rova-agent:
         condition: service_started
