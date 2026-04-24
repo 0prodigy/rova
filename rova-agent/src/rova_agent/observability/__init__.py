@@ -1,16 +1,9 @@
 """
-Observability initialisation — OTel + Langfuse via openlit.
-
-Call order in lifespan:
-    init_otel()        # must be first; sets global TracerProvider
-    init_langfuse()    # wires langfuse._otel_tracer into openlit
-
-Per ADR-004 and agno-production-patterns-2026.md §8.
+Observability initialisation — OTel + Langfuse.
+T-P0: removed openlit; LiteLLM handles LLM-call traces via its callback.
 """
 
 from __future__ import annotations
-
-import logging
 
 import structlog
 
@@ -21,12 +14,15 @@ logger = structlog.get_logger(__name__)
 
 __all__ = ["init_otel", "get_tracer", "init_langfuse", "get_langfuse", "boot_observability"]
 
+# langfuse_trace removed in T-P0 — Langfuse v4 uses decorator-based tracing.
+# Direct agent observations use agent_observations table (ADR-028 §Layer-2).
+
 
 def boot_observability() -> None:
     """
-    Initialise all observability components in the correct order.
-    Called once from the FastAPI lifespan before any routes are served.
+    Initialise all observability in correct order.
+    Called once from FastAPI lifespan before any routes are served.
     """
     init_otel()
     init_langfuse()
-    logger.info("observability.booted", otel=True, langfuse=True)
+    logger.info("observability.booted")

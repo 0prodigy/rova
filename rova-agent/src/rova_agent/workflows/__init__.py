@@ -1,13 +1,7 @@
 """
 Inngest durable functions for the Rova agent runtime.
-
-This module mounts all workflow functions into the Inngest client.
-Import order is important — state.py and idempotency.py have no cross-deps;
-goal_loop.py depends on both; f07/f08 depend on goal_loop; triggers/crons are independent.
-
-The guardrails module (brief 28) is a hard dependency of goal_loop.py.
-If rova_agent.guardrails is not installed, import of this package will fail
-with a clear ImportError rather than a silent stub.
+T-P0: Skeleton — only smoke_goal workflow registered.
+P1+ will register capability-specific workflows here.
 
 Usage (in main.py _mount_inngest):
     from rova_agent.workflows import get_all_functions, get_inngest_client
@@ -23,7 +17,6 @@ import structlog
 
 logger = structlog.get_logger(__name__)
 
-# Module-level Inngest client singleton
 _client: inngest.Inngest | None = None
 
 
@@ -45,29 +38,15 @@ def get_inngest_client() -> inngest.Inngest:
 
 def get_all_functions() -> list[Any]:
     """
-    Collect and return all Inngest functions for mounting via serve().
-
+    Collect all Inngest functions for mounting via serve().
     Called once at startup by _mount_inngest in main.py.
-    Any import error here propagates to startup (fast-fail).
-
-    Registration order matters for event routing:
-    - generic_goal runs LAST so F-07/F-08 dedicated handlers get first pick.
-    - triggers runs FIRST to ensure agent_run rows exist before goal functions fire.
     """
-    from rova_agent.workflows.f07_linkedin import register_f07_functions
-    from rova_agent.workflows.f08_instagram import register_f08_functions
-    from rova_agent.workflows.generic_goal import register_generic_functions
-    from rova_agent.workflows.triggers import register_trigger_functions
-    from rova_agent.workflows.crons import register_cron_functions
+    from rova_agent.workflows.smoke_goal_inngest import register_smoke_goal_functions
 
     client = get_inngest_client()
 
-    functions = []
-    functions.extend(register_trigger_functions(client))
-    functions.extend(register_f07_functions(client))
-    functions.extend(register_f08_functions(client))
-    functions.extend(register_generic_functions(client))
-    functions.extend(register_cron_functions(client))
+    functions: list[Any] = []
+    functions.extend(register_smoke_goal_functions(client))
 
     logger.info("workflows.registered", count=len(functions))
     return functions
