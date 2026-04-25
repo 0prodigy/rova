@@ -1,0 +1,20 @@
+- generic [active] [ref=e1]:
+  - button "Open Next.js Dev Tools" [ref=e26] [cursor=pointer]:
+    - img [ref=e27]
+  - alert [ref=e20]
+  - main [ref=e38]:
+    - heading "Personal goal intake" [level=1] [ref=e39]
+    - generic [ref=e40]:
+      - text: Goal
+      - textbox "Goal" [ref=e41]: Plan a 2-week trip to Tokyo under $3,000 with day-by-day itinerary
+    - generic [ref=e42]:
+      - text: Destination
+      - textbox "Destination" [ref=e43]: Tokyo
+    - generic [ref=e44]:
+      - text: Dates (free text)
+      - textbox "Dates (free text)" [ref=e45]:
+        - /placeholder: 2026-06-01 to 2026-06-14
+    - generic [ref=e46]:
+      - text: Budget (USD)
+      - spinbutton "Budget (USD)" [ref=e47]: "3000"
+    - button "Start goal" [disabled] [ref=e48] [cursor=pointer]

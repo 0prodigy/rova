@@ -42,11 +42,13 @@ def get_all_functions() -> list[Any]:
     Called once at startup by _mount_inngest in main.py.
     """
     from rova_agent.workflows.smoke_goal_inngest import register_smoke_goal_functions
+    from rova_agent.workflows.goal_activated import register_goal_activated_functions
 
     client = get_inngest_client()
 
     functions: list[Any] = []
     functions.extend(register_smoke_goal_functions(client))
+    functions.extend(register_goal_activated_functions(client))
 
     logger.info("workflows.registered", count=len(functions))
     return functions

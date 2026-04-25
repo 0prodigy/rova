@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { createClient } from "@/utils/supabase/server";
+import { getUserIdOrDev } from "@/lib/dev-auth";
 
 const AGENT_URL = process.env.ROVA_AGENT_URL ?? "http://localhost:8000";
 
@@ -8,10 +7,8 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string; card_id: string }> },
 ) {
-  const cookieStore = await cookies();
-  const supabase = createClient(cookieStore);
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const userId = await getUserIdOrDev(req);
+  if (!userId) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   const { id, card_id } = await params;
   const body = await req.json();

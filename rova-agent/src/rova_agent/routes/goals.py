@@ -139,6 +139,48 @@ def _prereq_for(kind: str) -> dict:
     return {"required": [], "accelerator": [], "informational": []}
 
 
+def _demo_plan(kind: str) -> list[dict]:
+    if kind == "personal":
+        return [
+            {"id": "n1", "agent": "researcher", "intent": "Research destination + flights",
+             "depends_on": [], "status": "done"},
+            {"id": "n2", "agent": "planner", "intent": "Build day-by-day itinerary",
+             "depends_on": ["n1"], "status": "running"},
+            {"id": "n3", "agent": "writer", "intent": "Compose copy-paste action cards",
+             "depends_on": ["n2"], "status": "pending"},
+        ]
+    if kind == "career":
+        return [
+            {"id": "n1", "agent": "researcher", "intent": "Find job leads",
+             "depends_on": [], "status": "running"},
+            {"id": "n2", "agent": "writer", "intent": "Draft tailored cover letters",
+             "depends_on": ["n1"], "status": "pending"},
+        ]
+    if kind == "social":
+        return [
+            {"id": "n1", "agent": "planner", "intent": "Design weekly content plan",
+             "depends_on": [], "status": "running"},
+            {"id": "n2", "agent": "writer", "intent": "Draft posts as cards",
+             "depends_on": ["n1"], "status": "pending"},
+        ]
+    return [{"id": "n1", "agent": "executor", "intent": "Generic kickoff",
+             "depends_on": [], "status": "running"}]
+
+
+def _demo_card_body(goal_prompt: str, required_values: dict) -> str:
+    rv = " | ".join(f"{k}={v}" for k, v in (required_values or {}).items()) or "no inputs"
+    return (
+        f"DEMO ACTION CARD\n"
+        f"Goal: {goal_prompt}\n"
+        f"Inputs: {rv}\n\n"
+        f"Step 1: Open your preferred booking site for the destination.\n"
+        f"Step 2: Paste the dates and budget shown above into the search.\n"
+        f"Step 3: Save 2-3 candidate options and click 'I did it' below.\n\n"
+        f"(This is a synthetic demo card emitted by the start route while the "
+        f"LangGraph activation consumer is still pending wire-up.)"
+    )
+
+
 def _accelerators_for(kind: str) -> list[dict]:
     if kind == "career":
         return [{"id": "linkedin_oauth", "label": "Connect LinkedIn for auto-apply",
@@ -169,23 +211,54 @@ async def start_goal(req: StartRequest) -> StartResponse:
     run_id = str(uuid.uuid4())
     pool = await get_pool()
     async with pool.acquire() as conn:
+        # Ensure dev profile exists (FK target). No-op if already present.
+        await conn.execute(
+            """
+            INSERT INTO profiles (id, email, full_name)
+            VALUES ($1::uuid, $2, $3)
+            ON CONFLICT (id) DO NOTHING
+            """,
+            req.user_id, "dev@local", "Dev User",
+        )
         await conn.execute(
             """
             INSERT INTO agent_runs
               (id, user_id, goal_type, goal, status, current_node_id,
                current_thought, wait_reason, prereq_spec, goal_metric,
-               params, created_at, updated_at)
+               state, plan, started_at, created_at, updated_at)
             VALUES
               ($1::uuid, $2::uuid, 'user_defined', $3, 'running', 'intake',
-               $4, 'none', $5::jsonb, 'cards_completed',
-               $6::jsonb, now(), now())
+               $4, 'none', $5::jsonb, '{}'::jsonb,
+               $6::jsonb, $7::jsonb, now(), now(), now())
             """,
             run_id, req.user_id, req.goal_prompt,
             f"Goal received: {req.goal_prompt[:140]}",
-            json.dumps({"required_values": req.required_values, "kind": req.goal_kind}),
+            json.dumps({"required": list(req.required_values.keys())}),
             json.dumps({"goal_kind": req.goal_kind,
                          "required_values": req.required_values}),
+            json.dumps(_demo_plan(req.goal_kind)),
         )
+        # Demo-mode card seed (gated): insert a single copy_paste_card so the
+        # cards UI has something to render before the LangGraph runtime is wired.
+        import os as _os
+        if _os.getenv("ROVA_DEMO_MODE", "1") == "1":
+            card_body = _demo_card_body(req.goal_prompt, req.required_values)
+            await conn.execute(
+                """
+                INSERT INTO approval_queue
+                  (user_id, run_id, action_type, status, draft_content, platform,
+                   reasoning, action_payload, card_title, instructions_card,
+                   confirm_action_card)
+                VALUES
+                  ($1::uuid, $2::uuid, 'copy_paste_card', 'pending', $3, 'manual',
+                   $4, '{}'::jsonb, $5, $6, NULL)
+                """,
+                req.user_id, run_id, card_body,
+                "Demo seed: synthesised so the UI renders end-to-end while the "
+                "LangGraph activation event consumer is still being wired.",
+                f"Step 1 — {req.goal_kind.title()} kickoff",
+                "Open the destination, paste the body, then click 'I did it'.",
+            )
     # Best-effort: emit goal.activated; non-blocking on failure
     try:
         from rova_agent.inngest_client import get_client
@@ -209,8 +282,8 @@ async def get_goal(run_id: str) -> GoalSummary:
             """
             SELECT id, user_id, goal, status::text AS status,
                    current_node_id, current_thought, wait_reason::text AS wait_reason,
-                   COALESCE(params->>'goal_kind', 'other') AS goal_kind,
-                   created_at, updated_at
+                   COALESCE(state->>'goal_kind', 'other') AS goal_kind,
+                   COALESCE(created_at, started_at) AS created_at, updated_at
             FROM agent_runs
             WHERE id = $1::uuid
             """,
@@ -239,7 +312,7 @@ async def get_plan(run_id: str) -> PlanResponse:
         row = await conn.fetchrow(
             """
             SELECT current_node_id,
-                   COALESCE(params->'plan', '[]'::jsonb) AS plan
+                   COALESCE(plan, '[]'::jsonb) AS plan
             FROM agent_runs
             WHERE id = $1::uuid
             """,
@@ -250,6 +323,8 @@ async def get_plan(run_id: str) -> PlanResponse:
     plan_raw = row["plan"]
     if isinstance(plan_raw, str):
         plan_raw = json.loads(plan_raw)
+    if not isinstance(plan_raw, list):
+        plan_raw = []
     nodes = [
         PlanNode(
             id=n.get("id", "?"),

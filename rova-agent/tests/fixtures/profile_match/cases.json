@@ -1,0 +1,88 @@
+[
+  {
+    "case": "perfect_match_senior_python_remote",
+    "resume": {
+      "skills": ["python", "postgres", "kubernetes", "react"],
+      "work": [{"title": "Senior Software Engineer"}],
+      "location": "Bangalore, India"
+    },
+    "jd": {
+      "required_skills": ["python", "postgres", "k8s"],
+      "nice_to_have": ["react"],
+      "level": "senior",
+      "remote_mode": "remote"
+    },
+    "expected_score_band": [88, 100],
+    "expected_seniority_fit": "match",
+    "expected_location_fit": "match"
+  },
+  {
+    "case": "missing_one_required",
+    "resume": {
+      "skills": ["python", "django", "postgres"],
+      "work": [{"title": "Senior Backend Engineer"}],
+      "location": "San Francisco, CA"
+    },
+    "jd": {
+      "required_skills": ["python", "kafka", "postgres"],
+      "nice_to_have": [],
+      "level": "senior",
+      "location": "San Francisco, CA",
+      "remote_mode": "onsite"
+    },
+    "expected_score_band": [60, 80],
+    "expected_seniority_fit": "match",
+    "expected_location_fit": "match"
+  },
+  {
+    "case": "underqualified_seniority",
+    "resume": {
+      "skills": ["javascript", "react"],
+      "work": [{"title": "Junior Frontend Developer"}],
+      "location": "New York, NY"
+    },
+    "jd": {
+      "required_skills": ["javascript", "react", "typescript"],
+      "level": "staff",
+      "location": "New York, NY",
+      "remote_mode": "hybrid"
+    },
+    "expected_score_band": [55, 75],
+    "expected_seniority_fit": "mismatch",
+    "expected_location_fit": "match"
+  },
+  {
+    "case": "alias_normalization",
+    "resume": {
+      "skills": ["Node.js", "TypeScript", "PostgreSQL", "Go"],
+      "work": [{"title": "Senior Software Engineer"}],
+      "location": "Remote"
+    },
+    "jd": {
+      "required_skills": ["node", "typescript", "postgres", "golang"],
+      "nice_to_have": [],
+      "level": "senior",
+      "remote_mode": "remote"
+    },
+    "expected_score_band": [90, 100],
+    "expected_seniority_fit": "match",
+    "expected_location_fit": "match"
+  },
+  {
+    "case": "wrong_location_onsite",
+    "resume": {
+      "skills": ["python", "kubernetes"],
+      "work": [{"title": "Senior Engineer"}],
+      "location": "Bangalore, India"
+    },
+    "jd": {
+      "required_skills": ["python", "kubernetes"],
+      "level": "senior",
+      "location": "Berlin, Germany",
+      "remote_mode": "onsite"
+    },
+    "expected_score_band": [70, 90],
+    "expected_seniority_fit": "match",
+    "expected_location_fit": "mismatch"
+  }
+]

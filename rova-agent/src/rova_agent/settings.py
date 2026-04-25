@@ -99,6 +99,40 @@ class Settings(BaseSettings):
         description="Environment (local | staging | production)",
     )
 
+    # ── Email (T-CODER-06: email_send tool) ───────────────────────────────
+    RESEND_API_KEY: str | None = Field(
+        default=None,
+        description="Resend API key. If set, email_send uses Resend HTTPS API.",
+    )
+    SMTP_HOST: str | None = Field(
+        default=None,
+        description="SMTP server host. Used when RESEND_API_KEY is unset.",
+    )
+    SMTP_PORT: int = Field(
+        default=587,
+        description="SMTP server port (default 587 for STARTTLS).",
+    )
+    SMTP_USER: str | None = Field(
+        default=None,
+        description="SMTP auth username.",
+    )
+    SMTP_PASSWORD: str | None = Field(
+        default=None,
+        description="SMTP auth password.",
+    )
+    SMTP_FROM: str | None = Field(
+        default=None,
+        description="Default From: address for outgoing email.",
+    )
+    EMAIL_SAFE_MODE: bool = Field(
+        default=True,
+        description="Dry-run emails outside production (writes JSON record instead of sending).",
+    )
+    EMAIL_SENT_DIR: str = Field(
+        default="agent-workspace/02-outputs/email-sent",
+        description="Directory for dry-run email JSON records.",
+    )
+
     @field_validator("DATABASE_URL")
     @classmethod
     def must_not_be_transaction_pooler(cls, v: str) -> str:

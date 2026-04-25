@@ -58,6 +58,12 @@ dependencies = [
     "duckduckgo-search>=8.0", # DDG legacy wrapper (transitively used)
     "playwright>=1.50",       # Playwright browser automation (B3 browse tools)
     "beautifulsoup4>=4.12",   # HTML parsing (used by Playwright text extractors)
+    # T-CODER-01: resume_parse tool — local PDF/DOCX text extraction
+    "pypdf>=4.0,<5",
+    "python-docx>=1.1,<2",
+    # T-CODER-06: email_send tool — SMTP fallback + email address validation
+    "aiosmtplib>=3.0,<4",
+    "email-validator>=2.0,<3",
 ]
 
 [project.optional-dependencies]

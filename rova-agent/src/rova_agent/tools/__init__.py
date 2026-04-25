@@ -39,6 +39,14 @@ from rova_agent.tools.memory import (
     SkillPromoteTool,
 )
 
+# Wave-D Coder-loop tools (T-CODER-01 through T-CODER-06)
+from rova_agent.tools.registry.resume_parse import Tool as ResumeParseTool
+from rova_agent.tools.registry.jd_parse import Tool as JdParseTool
+from rova_agent.tools.registry.greenhouse_search import Tool as GreenhouseSearchTool
+from rova_agent.tools.registry.lever_search import Tool as LeverSearchTool
+from rova_agent.tools.registry.email_send import Tool as EmailSendTool
+from rova_agent.tools.registry.profile_match import Tool as ProfileMatchTool
+
 TOOLS: list[BaseTool] = [
     AskUserTool(),
     RecordOutcomeTool(),
@@ -59,6 +67,13 @@ TOOLS: list[BaseTool] = [
     MemoryWriteTool(),
     SkillRecallTool(),
     SkillPromoteTool(),
+    # Coder-loop tools (T-CODER-01..06)
+    ResumeParseTool(),
+    JdParseTool(),
+    GreenhouseSearchTool(),
+    LeverSearchTool(),
+    EmailSendTool(),
+    ProfileMatchTool(),
 ]
 
 
@@ -93,6 +108,13 @@ __all__ = [
     "MemoryWriteTool",
     "SkillRecallTool",
     "SkillPromoteTool",
+    # Coder-loop tools
+    "ResumeParseTool",
+    "JdParseTool",
+    "GreenhouseSearchTool",
+    "LeverSearchTool",
+    "EmailSendTool",
+    "ProfileMatchTool",
     "TOOLS",
     "get_tools",
 ]
