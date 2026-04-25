@@ -16,7 +16,14 @@ CREATE TABLE IF NOT EXISTS public.profiles (
 COMMENT ON TABLE public.profiles IS
   'User profile data linked to auth.users. Created via auth trigger or manual insert.';
 
-CREATE INDEX IF NOT EXISTS idx_profiles_email ON public.profiles(email);
+DO $$ BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='profiles' AND column_name='email'
+  ) THEN
+    EXECUTE 'CREATE INDEX IF NOT EXISTS idx_profiles_email ON public.profiles(email)';
+  END IF;
+END $$;
 
 -- ── Table: goals (goal definitions) ──────────────────────────────────────
 -- High-level goal/objective that may spawn multiple agent runs.

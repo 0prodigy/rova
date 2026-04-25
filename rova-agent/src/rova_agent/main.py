@@ -31,6 +31,8 @@ from rova_agent.routes.goal import router as goal_router
 from rova_agent.routes.tools import router as tools_router
 from rova_agent.routes.cards import router as cards_router
 from rova_agent.routes.skills import router as skills_router
+from rova_agent.routes.admin import router as admin_router
+from rova_agent.routes.goals import router as goals_router
 
 
 # ── Logging setup ─────────────────────────────────────────────────────────────
@@ -158,6 +160,8 @@ def create_app() -> FastAPI:
     app.include_router(tools_router)
     app.include_router(cards_router)
     app.include_router(skills_router)
+    app.include_router(admin_router)
+    app.include_router(goals_router)
     _mount_inngest(app)
 
     return app
