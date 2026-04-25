@@ -1,6 +1,6 @@
 # Rova Platform — Project Progress (2026-04-25)
 
-## Current State: P1 Wave A1 LiteLLM Fallback Complete
+## Current State: P1 Wave A complete (A1 fallback + A2 supabase-free + A3 migration + A4 ticket plan); B1 (tool registry) merged
 
 ### Phase Completion Status
 
@@ -8,8 +8,30 @@
 |-------|--------|-------|
 | **P0 (Skeleton)** | ✅ 98% DONE | M1–M8 complete; live E2E blocked on ANTHROPIC_API_KEY (can be run by user) |
 | **P1 Wave A1** | ✅ DONE | LiteLLM fallback chain configured; verify script written |
-| **P1 (Reference Goal)** | 📋 IN PROGRESS | 18 tickets decomposed; W1 in flight |
+| **P1 Wave A2** | ✅ CODE DONE | Supabase-free compose + dev-up script + ADR-032. Awaiting user DATABASE_URL to complete live verification. |
+| **P1 Wave A3** | ✅ DONE | Migration 026 — tool_registry, skill_library, cross_user_skills, goal_runs_v2 |
+| **P1 Wave A4** | ✅ DONE | P1-tickets-v3.md — 33 tickets across waves B–G |
+| **P1 Wave B1** | ✅ DONE | Tool registry runtime + LangChain adapter, 16/16 tests pass |
+| **P1 (Generic Engine)** | 📋 IN PROGRESS | Wave B in progress |
 | **P2–P6** | 📋 QUEUED | Blocked on P1 |
+
+---
+
+## Wave A2: Supabase-Free Compose (2026-04-25)
+
+**Status:** Code complete. Live verification blocked on user setting `DATABASE_URL`.
+
+**Ticket:** T-P1-W1-supabase-free
+
+**Deliverables:**
+- `docker-compose-supabase-free.yml` — Rewritten. Drops assumption of local app-DB; all 13 services present; rova-agent/rova-web point at hosted Supabase via `.env.local`.
+- `scripts/dev-up-supabase-free.sh` — Validates 4 required env vars, pulls/builds, starts stack, polls healthchecks (5m timeout), reports status.
+- `agent-workspace/04-decisions/ADR-032-supabase-free-deployment.md` — Rationale, service delta, env var matrix, migration path, coexistence rules.
+- `.env.local` — Added `DATABASE_URL=` placeholder with Supabase Transaction Pooler format docs.
+
+**To complete live verification:** Set `DATABASE_URL` in `.env.local` (Supabase dashboard → Settings → Database → Connection string → Transaction pooler), then run `bash scripts/dev-up-supabase-free.sh`.
+
+**Key decision:** Langfuse's own postgres (`langfuse-postgres`) remains local in both compose files — it is Langfuse's internal DB, not the app DB. Only app-DB connections point at hosted Supabase.
 
 ---
 
