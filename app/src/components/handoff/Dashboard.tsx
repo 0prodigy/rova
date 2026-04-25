@@ -3,7 +3,6 @@
 "use client";
 import React, { useState } from "react";
 import { Icon, Platform, Gauge } from "./Icons";
-import { PostDetail } from "./PostDetail";
 import { useUIStore } from "@/stores/ui";
 import { useApprovals } from "@/hooks/useApprovals";
 
@@ -295,8 +294,6 @@ export function Dashboard({
           )}
         </div>
       </div>
-
-      {openPost && <PostDetail q={openPost} onClose={() => setOpenPost(null)} onApprove={handleApprove}/>}
 
       {toast && (
         <div
