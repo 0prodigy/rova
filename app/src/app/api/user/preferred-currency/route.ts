@@ -1,8 +1,8 @@
 import { NextRequest } from "next/server";
 import { createServiceClient } from "@/lib/supabase";
 import { getAuthUser, unauthorizedResponse } from "@/lib/auth";
-import type { Currency } from "@/lib/pricing";
 
+type Currency = "INR" | "USD";
 const VALID_CURRENCIES: Currency[] = ["INR", "USD"];
 
 export async function PATCH(request: NextRequest) {

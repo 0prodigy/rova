@@ -3,8 +3,6 @@
 import React, { forwardRef, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useApi } from "@/hooks/useApi";
-import { useSubscription } from "@/hooks/useSubscription";
-import { PRICING_TIERS } from "@/lib/pricing";
 import {
   StructuredGoalSpec,
   WizardChatMessage,
@@ -158,7 +156,6 @@ export default function WizardChat({
 }: Props) {
   const router = useRouter();
   const { apiCall, user, loading: authLoading } = useApi();
-  const { tier } = useSubscription();
   const [state, dispatch] = useReducer(reducer, initialSeed, initState);
   const [activeGoalCount, setActiveGoalCount] = useState<number | null>(null);
 
@@ -186,7 +183,7 @@ export default function WizardChat({
     };
   }, [apiCall, user, authLoading]);
 
-  const goalCap = tier ? PRICING_TIERS[tier].limits.activeGoals : FREE_TIER_GOAL_CAP;
+  const goalCap = FREE_TIER_GOAL_CAP;
   const launchDisabled = activeGoalCount !== null && activeGoalCount >= goalCap;
   const launchDisabledReason = launchDisabled
     ? `You're at the ${goalCap}-active-goal limit for your plan — upgrade or archive one to add more.`
