@@ -34,4 +34,8 @@ log "Verifying static TOOLS collection (T-P1v3) ..."
 log "Running B2 shell + file tools smoke (T-P1v3-B2) ..."
 bash "${REPO_ROOT}/scripts/smoke-b2-tools.sh"
 
+log "Running B4 memory + skill tools smoke (T-P1v3-B4) — tool registration only ..."
+# DB steps skipped in build context (no live DB); tool registration is verified.
+SKIP_DB=1 bash "${REPO_ROOT}/scripts/smoke-b4-memory.sh"
+
 log "All images built successfully."
