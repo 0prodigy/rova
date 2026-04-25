@@ -1,0 +1,423 @@
+# ── Rova — Supabase-Free Compose (hosted Supabase mode) ────────────────────────
+# ADR-032: This file is for users with a hosted Supabase project.
+# It omits local Supabase containers (postgres, studio, kong, GoTrue, etc.).
+# All app-DB connections (rova-agent, rova-web) point at the hosted project
+# via env vars from .env.local.
+#
+# Langfuse retains its own local postgres (langfuse-postgres) — that DB is
+# internal to Langfuse and completely separate from the app database.
+#
+# Usage:
+#   bash scripts/dev-up-supabase-free.sh
+#   # OR manually:
+#   docker compose -f docker-compose-supabase-free.yml --env-file .env.local up -d
+#
+# Required env vars in .env.local (see ADR-032 for full matrix):
+#   NEXT_PUBLIC_SUPABASE_URL
+#   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+#   SUPABASE_SERVICE_ROLE_KEY
+#   DATABASE_URL  (Supabase pooler connection string)
+#
+# NOTE: This file shares the same service ports as docker-compose.yml.
+# The two files cannot run simultaneously on the same machine.
+# Use one or the other — not both at once.
+# ──────────────────────────────────────────────────────────────────────────────
+
+name: rova-supabase-free
+
+networks:
+  rova-net:
+    driver: bridge
+
+volumes:
+  redis_data:
+  inngest_data:
+  langfuse_pg_data:
+  langfuse_clickhouse_data:
+  langfuse_clickhouse_logs:
+  langfuse_minio_data:
+
+# ─────────────────────────────────────────────────────────────────────────────
+services:
+
+  # ── Redis ─────────────────────────────────────────────────────────────────
+  redis:
+    image: redis:7.4-alpine
+    container_name: rova-free-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: redis-server --save 60 1 --loglevel warning
+    volumes:
+      - redis_data:/data
+    networks:
+      - rova-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Inngest Dev Server ─────────────────────────────────────────────────────
+  inngest-dev:
+    image: inngest/inngest:v1.18.0
+    container_name: rova-free-inngest
+    restart: unless-stopped
+    ports:
+      - "8288:8288"
+    command: inngest dev -u http://rova-agent:8000/api/inngest --no-discovery
+    volumes:
+      - inngest_data:/data
+    networks:
+      - rova-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8288/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # ── LiteLLM Proxy Gateway (ADR-024) ───────────────────────────────────────
+  litellm:
+    image: litellm/litellm:v1.81.12-stable.patch.2
+    container_name: rova-free-litellm
+    restart: unless-stopped
+    ports:
+      - "4000:4000"
+    volumes:
+      - ./infra/litellm/config.yaml:/app/config.yaml:ro
+    command: ["--config", "/app/config.yaml", "--host", "0.0.0.0", "--port", "4000"]
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-rova-local-master}
+      REDIS_URL: redis://redis:6379
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      LANGFUSE_HOST: http://langfuse-web:3000
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-local-dev}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-local-dev}
+      STORE_MODEL_IN_DB: "False"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - rova-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4000/health/liveliness || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  # ── Langfuse ClickHouse ─────────────────────────────────────────────────────
+  # See docker-compose.yml comment block for Mac Docker IPv4/IPv6 fix details.
+  langfuse-clickhouse:
+    image: clickhouse/clickhouse-server:25.12-alpine
+    container_name: rova-free-langfuse-clickhouse
+    restart: unless-stopped
+    user: "101:101"
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-clickhouse}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse}
+    volumes:
+      - langfuse_clickhouse_data:/var/lib/clickhouse
+      - langfuse_clickhouse_logs:/var/log/clickhouse-server
+    networks:
+      - rova-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8123/ping || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  # ── Langfuse MinIO (blob storage) ─────────────────────────────────────────
+  langfuse-minio:
+    image: minio/minio:RELEASE.2025-07-23T15-54-02Z
+    container_name: rova-free-langfuse-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio-password}
+    volumes:
+      - langfuse_minio_data:/data
+    networks:
+      - rova-net
+    healthcheck:
+      test: ["CMD-SHELL", "mc alias set local http://localhost:9000 ${MINIO_ROOT_USER:-minio} ${MINIO_ROOT_PASSWORD:-minio-password} && mc ls local/langfuse || mc mb local/langfuse && mc anonymous set none local/langfuse"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+
+  # ── Langfuse PostgreSQL (Langfuse-internal DB only — NOT the app DB) ───────
+  langfuse-postgres:
+    image: pgvector/pgvector:pg16
+    container_name: rova-free-langfuse-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${LANGFUSE_POSTGRES_USER:-langfuse}
+      POSTGRES_PASSWORD: ${LANGFUSE_POSTGRES_PASSWORD:-langfuse}
+      POSTGRES_DB: ${LANGFUSE_POSTGRES_DB:-langfuse}
+    volumes:
+      - langfuse_pg_data:/var/lib/postgresql/data
+    networks:
+      - rova-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${LANGFUSE_POSTGRES_USER:-langfuse} -d ${LANGFUSE_POSTGRES_DB:-langfuse}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # ── Langfuse Web (UI + API) ────────────────────────────────────────────────
+  langfuse-web:
+    image: langfuse/langfuse:3.170.0
+    container_name: rova-free-langfuse-web
+    restart: unless-stopped
+    ports:
+      - "3002:3000"
+    environment:
+      DATABASE_URL: postgresql://${LANGFUSE_POSTGRES_USER:-langfuse}:${LANGFUSE_POSTGRES_PASSWORD:-langfuse}@langfuse-postgres:5432/${LANGFUSE_POSTGRES_DB:-langfuse}
+      DIRECT_URL: postgresql://${LANGFUSE_POSTGRES_USER:-langfuse}:${LANGFUSE_POSTGRES_PASSWORD:-langfuse}@langfuse-postgres:5432/${LANGFUSE_POSTGRES_DB:-langfuse}
+      NEXTAUTH_URL: http://localhost:3002
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:-changeme-for-local-dev-only}
+      SALT: ${LANGFUSE_SALT:-changeme-for-local-dev-only}
+      ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
+      TELEMETRY_ENABLED: "false"
+      LANGFUSE_ENABLE_EXPERIMENTAL_FEATURES: "false"
+      CLICKHOUSE_URL: http://langfuse-clickhouse:8123
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-clickhouse}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse}
+      CLICKHOUSE_MIGRATION_URL: clickhouse://langfuse-clickhouse:9000
+      # M8-c fix: disable cluster mode — single-node ClickHouse deployment.
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_REGION: us-east-1
+      LANGFUSE_S3_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minio}
+      LANGFUSE_S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-minio-password}
+      LANGFUSE_S3_FORCE_PATH_STYLE: "true"
+      LANGFUSE_INIT_ORG_ID: rova-local
+      LANGFUSE_INIT_ORG_NAME: Rova Local
+      LANGFUSE_INIT_PROJECT_ID: rova-project
+      LANGFUSE_INIT_PROJECT_NAME: Rova
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-local-dev}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-local-dev}
+      LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_INIT_USER_EMAIL:-admin@rova.local}
+      LANGFUSE_INIT_USER_NAME: Admin
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_INIT_USER_PASSWORD:-admin-local}
+    depends_on:
+      langfuse-postgres:
+        condition: service_healthy
+      langfuse-clickhouse:
+        condition: service_healthy
+      langfuse-minio:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    networks:
+      - rova-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/public/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  # ── Langfuse Worker ────────────────────────────────────────────────────────
+  langfuse-worker:
+    image: langfuse/langfuse-worker:3.170.0
+    container_name: rova-free-langfuse-worker
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://${LANGFUSE_POSTGRES_USER:-langfuse}:${LANGFUSE_POSTGRES_PASSWORD:-langfuse}@langfuse-postgres:5432/${LANGFUSE_POSTGRES_DB:-langfuse}
+      DIRECT_URL: postgresql://${LANGFUSE_POSTGRES_USER:-langfuse}:${LANGFUSE_POSTGRES_PASSWORD:-langfuse}@langfuse-postgres:5432/${LANGFUSE_POSTGRES_DB:-langfuse}
+      SALT: ${LANGFUSE_SALT:-changeme-for-local-dev-only}
+      ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
+      CLICKHOUSE_URL: http://langfuse-clickhouse:8123
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-clickhouse}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse}
+      CLICKHOUSE_MIGRATION_URL: clickhouse://langfuse-clickhouse:9000
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_REGION: us-east-1
+      LANGFUSE_S3_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minio}
+      LANGFUSE_S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-minio-password}
+      LANGFUSE_S3_FORCE_PATH_STYLE: "true"
+    depends_on:
+      langfuse-postgres:
+        condition: service_healthy
+      langfuse-clickhouse:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - rova-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3030/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  # ── OTel Collector ─────────────────────────────────────────────────────────
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.123.0
+    container_name: rova-free-otel-collector
+    restart: unless-stopped
+    ports:
+      - "4317:4317"   # OTLP gRPC
+      - "4318:4318"   # OTLP HTTP
+      - "8888:8888"   # Prometheus metrics
+      - "13133:13133" # Health check extension
+    volumes:
+      - ./infra/otel-collector/config.yaml:/etc/otelcol-contrib/config.yaml:ro
+    environment:
+      # M8-e fix: OTel confmap does not support ${VAR:-default} syntax.
+      LANGFUSE_OTEL_AUTH: ${LANGFUSE_OTEL_AUTH:-cGstbGYtbG9jYWwtZGV2OnNrLWxmLWxvY2FsLWRldg==}
+    depends_on:
+      langfuse-web:
+        condition: service_started
+    networks:
+      - rova-net
+    healthcheck:
+      # M8-e fix: distroless image — no shell. Use NONE; health_check extension
+      # on :13133 serves /health for external monitoring.
+      test: ["NONE"]
+
+  # ── Envoy Egress Proxy (ADR-022) ──────────────────────────────────────────
+  envoy-egress:
+    image: envoyproxy/envoy:v1.38.0
+    container_name: rova-free-envoy-egress
+    restart: unless-stopped
+    ports:
+      - "10000:10000"   # Egress proxy port
+      - "9901:9901"     # Admin interface
+    volumes:
+      - ./infra/envoy/egress.yaml:/etc/envoy/envoy.yaml:ro
+    networks:
+      - rova-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:9901/ready || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # ── Playwright Worker ──────────────────────────────────────────────────────
+  playwright-worker:
+    image: mcr.microsoft.com/playwright:v1.59.1-jammy
+    container_name: rova-free-playwright-worker
+    restart: unless-stopped
+    ports:
+      - "9323:9323"
+    command: ["sleep", "infinity"]
+    environment:
+      PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+    networks:
+      - rova-net
+    healthcheck:
+      test: ["CMD-SHELL", "ps aux | grep -v grep | grep sleep || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # ── Rova Agent (FastAPI + LangGraph) ──────────────────────────────────────
+  # Uses hosted Supabase as app DB. DATABASE_URL must be set in .env.local
+  # as the Supabase pooler connection string:
+  #   postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres
+  rova-agent:
+    build:
+      context: ./rova-agent
+      dockerfile: Dockerfile
+    container_name: rova-free-agent
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env.local
+        required: false
+    environment:
+      ROVA_ENV: ${ROVA_ENV:-hosted}
+      # Hosted Supabase: DATABASE_URL must be set in .env.local as pooler URL.
+      DATABASE_URL: ${DATABASE_URL}
+      SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+      SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
+      REDIS_URL: redis://redis:6379
+      LITELLM_BASE_URL: http://litellm:4000
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-rova-local-master}
+      LANGFUSE_HOST: http://langfuse-web:3000
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-local-dev}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-local-dev}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      INNGEST_BASE_URL: http://inngest-dev:8288
+      INNGEST_SIGNING_KEY: ${INNGEST_SIGNING_KEY:-signkey-test-0000000000000000000000000000000000000000000000000000000000000000}
+      INNGEST_EVENT_KEY: ${INNGEST_EVENT_KEY:-local-event-key}
+      INNGEST_DEV: "1"
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      redis:
+        condition: service_healthy
+      litellm:
+        condition: service_started
+      inngest-dev:
+        condition: service_started
+    networks:
+      - rova-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # ── Rova Web (Next.js) ────────────────────────────────────────────────────
+  # Supabase URL/keys point at hosted project via .env.local.
+  rova-web:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    container_name: rova-free-web
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - path: .env.local
+        required: false
+    environment:
+      NODE_ENV: production
+      ROVA_AGENT_URL: http://rova-agent:8000
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+      NEXT_PUBLIC_ROVA_DEV_PREVIEW: ${NEXT_PUBLIC_ROVA_DEV_PREVIEW:-0}
+      # Hosted Supabase — keys sourced from .env.local via env_file above.
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      rova-agent:
+        condition: service_started
+    networks:
+      - rova-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s

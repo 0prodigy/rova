@@ -1,14 +1,79 @@
 # Rova Platform — Project Progress (2026-04-25)
 
-## Current State: P0 M8 Complete, P1 Ready for Approval
+## Current State: P1 Wave A2 Supabase-Free Compose Complete
 
 ### Phase Completion Status
 
 | Phase | Status | Notes |
 |-------|--------|-------|
 | **P0 (Skeleton)** | ✅ 98% DONE | M1–M8 complete; live E2E blocked on ANTHROPIC_API_KEY (can be run by user) |
-| **P1 (Reference Goal)** | 📋 READY | 18 tickets decomposed; awaiting planner approval |
-| **P2–P6** | 📋 QUEUED | Blocked on P0 closure |
+| **P1 Wave A1** | ✅ DONE | LiteLLM fallback chain configured; verify script written |
+| **P1 Wave A2** | ✅ CODE DONE | Supabase-free compose + dev-up script + ADR-032. Awaiting user DATABASE_URL to complete live verification. |
+| **P1 (Reference Goal)** | 📋 IN PROGRESS | 18 tickets decomposed; W1 in flight |
+| **P2–P6** | 📋 QUEUED | Blocked on P1 |
+
+---
+
+## Wave A2: Supabase-Free Compose (2026-04-25)
+
+**Status:** Code complete. Live verification blocked on user setting `DATABASE_URL`.
+
+**Ticket:** T-P1-W1-supabase-free
+
+**Deliverables:**
+- `docker-compose-supabase-free.yml` — Rewritten. Drops assumption of local app-DB; all 13 services present; rova-agent/rova-web point at hosted Supabase via `.env.local`.
+- `scripts/dev-up-supabase-free.sh` — Validates 4 required env vars, pulls/builds, starts stack, polls healthchecks (5m timeout), reports status.
+- `agent-workspace/04-decisions/ADR-032-supabase-free-deployment.md` — Rationale, service delta, env var matrix, migration path, coexistence rules.
+- `.env.local` — Added `DATABASE_URL=` placeholder with Supabase Transaction Pooler format docs.
+
+**To complete live verification:** Set `DATABASE_URL` in `.env.local` (Supabase dashboard → Settings → Database → Connection string → Transaction pooler), then run `bash scripts/dev-up-supabase-free.sh`.
+
+**Key decision:** Langfuse's own postgres (`langfuse-postgres`) remains local in both compose files — it is Langfuse's internal DB, not the app DB. Only app-DB connections point at hosted Supabase.
+
+---
+
+## Wave A1: LiteLLM Fallback Chain (2026-04-25)
+
+**Status:** COMPLETE
+
+**Ticket:** T-P1-W1-A1
+**Branch:** `feat/T-P1-W1-A1-litellm-fallback-chain`
+
+### What changed
+
+| File | Change |
+|------|--------|
+| `infra/litellm/config.yaml` | Rebuilt model_list with named primary + fallback aliases per role; added `litellm_settings.fallbacks` ordered chains; set 30s timeout, 1 retry per provider |
+| `rova-agent/src/rova_agent/llm.py` | Updated docstring to document fallback chain; added `actual_model` + `fell_back` fields to completion log |
+| `scripts/verify-litellm-fallback.sh` | New verification script (9 checks: 3 roles × 3 providers) |
+| `agent-workspace/04-decisions/024-llm-gateway.md` | Documented fallback chain, provider priority, and verification command |
+
+### Fallback chain
+
+```
+rova-plan:     gemini/gemini-2.5-flash-preview-04-17 → openai/gpt-4o       → anthropic/claude-sonnet-4-6
+rova-exec:     gemini/gemini-2.5-flash-preview-04-17 → openai/gpt-4o-mini  → anthropic/claude-sonnet-4-6
+rova-classify: gemini/gemini-2.5-flash-preview-04-17 → openai/gpt-4o-mini  → anthropic/claude-haiku-4-5
+```
+
+Fallback triggers on: 401 (bad/missing key), 429, 5xx — after 1 retry within the same provider.
+
+### Verification command
+
+```bash
+bash scripts/verify-litellm-fallback.sh
+```
+
+Expected output (with real keys):
+- 9 checks / 0 FAIL / 0 SKIP
+- Each scenario shows actual `response.model` confirming which provider served
+
+Expected output (with placeholder GEMINI_API_KEY as in current .env.local):
+- 6 checks PASS / 0 FAIL / 3 SKIP (Gemini primary SKIPped; OpenAI+Anthropic fallbacks PASS)
+
+### Known issue
+
+`GEMINI_API_KEY=your_gemini_api_key` in `.env.local` is a placeholder. The 3 Gemini-primary checks will SKIP until a real key is provided. See `agent-workspace/02-outputs/T-P1-W1-A1/questions.md`.
 
 ---
 
