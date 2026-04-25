@@ -393,3 +393,29 @@ Once P0 is signed off:
 
 Spawn Wave B implementers in parallel: B1 first (must complete before B2–B6 can start), then B2/B3/B4/B5/B6 in parallel after B1 lands. B7 security review at end of B-wave.
 
+
+---
+
+## Wave F1: Legacy Code Strip (2026-04-25)
+
+**Status:** COMPLETE
+
+**Ticket:** T-P1v3-F1
+**Branch:** `feat/T-P1v3-F1-strip-fresh`
+
+### What changed
+
+**Backend (12 files deleted):**
+- Deleted all legacy pre-pivot tool modules: budgets.py, common.py, drafting.py, generate_post.py, guardrails_shim.py, media.py, memory.py, observations.py, questions.py, queue.py, search.py, types.py
+- Cleaned `tools/__init__.py`: removed legacy try/except import block, updated docstring
+
+**Frontend (42+ files deleted, 4 files modified):**
+- Deleted: `api/payments/*` (11 routes), `api/subscription/*` (2 routes), `dashboard/settings/billing/`, `components/handoff/*` (4 files), `lib/stripe.ts + razorpay.ts + pricing.ts + subscriptions.ts + tier-gate.ts`, `hooks/useSubscription.ts + useGeoPricing.ts`, 7 billing/handoff/media e2e specs
+- Modified: `dashboard/layout.tsx` (strip Sidebar/Topbar), `dashboard/page.tsx` (redirect to goals), `goals/new/wizard-chat.tsx` (remove subscription gate), `api/user/preferred-currency/route.ts` (inline type)
+- Removed: `razorpay` package from package.json
+
+### Verification
+- `npm run build`: EXIT 0
+- `uv run pytest tests/tools/ -q`: 68 passed, 0 failed
+- `grep -rn "/api/payments" app/src/`: ZERO MATCHES
+- `ls rova-agent/src/rova_agent/tools/budgets.py`: GONE
