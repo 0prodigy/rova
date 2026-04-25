@@ -51,6 +51,8 @@ dependencies = [
     "jinja2>=3.1,<4",
     # LangChain community integrations (B3 web tools)
     "langchain-community>=0.3,<1",
+    # B4: Memory tools — LangChain OpenAI embeddings (text-embedding-3-small, 1536-dim)
+    "langchain-openai>=0.3,<1",
     # B3: Web tools dependencies
     "ddgs>=9.14.1",           # DuckDuckGo search (required by langchain-community DDG tools)
     "duckduckgo-search>=8.0", # DDG legacy wrapper (transitively used)

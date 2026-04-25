@@ -194,6 +194,13 @@ log "Step 11b: Smoke-testing B3 web tools (T-P1v3-B3) ..."
 bash "${ROOT}/scripts/smoke-b3-tools.sh"
 ok "B3 web tools smoke passed"
 
+# ── 11c. Smoke: B4 memory + skill tools ─────────────────────────────────────
+# Added by T-P1v3-B4 per ADR-030 / Hard Rule 10.
+# Requires OPENAI_API_KEY + live DB. SKIP_DB=1 skips DB steps.
+log "Step 11c: Smoke-testing B4 memory + skill tools (T-P1v3-B4) ..."
+ROVA_TEST_USER_ID="${TEST_USER_ID}" bash "${ROOT}/scripts/smoke-b4-memory.sh"
+ok "B4 memory tools smoke passed"
+
 # ── 12. Run npm build in app/ ─────────────────────────────────────────────────
 log "Step 12: Running npm run build in app/ ..."
 (

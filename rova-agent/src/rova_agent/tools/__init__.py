@@ -31,6 +31,14 @@ from rova_agent.tools.files.toolkit import get_file_tools
 # B3: Web search, fetch, and browse tools
 from rova_agent.tools.web import get_web_tools
 
+# B4: Memory + skill tools
+from rova_agent.tools.memory import (
+    MemorySearchTool,
+    MemoryWriteTool,
+    SkillRecallTool,
+    SkillPromoteTool,
+)
+
 TOOLS: list[BaseTool] = [
     AskUserTool(),
     RecordOutcomeTool(),
@@ -46,6 +54,11 @@ TOOLS: list[BaseTool] = [
     *get_file_tools(),
     # B3: web tools (search + fetch + 7 playwright browse tools)
     *get_web_tools(),
+    # B4: memory + skill tools
+    MemorySearchTool(),
+    MemoryWriteTool(),
+    SkillRecallTool(),
+    SkillPromoteTool(),
 ]
 
 
@@ -75,6 +88,11 @@ __all__ = [
     "get_file_tools",
     # B3
     "get_web_tools",
+    # B4
+    "MemorySearchTool",
+    "MemoryWriteTool",
+    "SkillRecallTool",
+    "SkillPromoteTool",
     "TOOLS",
     "get_tools",
 ]
