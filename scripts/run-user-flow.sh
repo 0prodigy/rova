@@ -175,9 +175,17 @@ ok "agent_observations row present (count=${OBS_COUNT})"
 log "Step 11: Running pytest in rova-agent/ ..."
 (
   cd "${ROOT}/rova-agent"
-  python -m pytest -q --tb=short tests/ 2>&1
+  uv run pytest -q --tb=short tests/ 2>&1
 )
 ok "pytest passed"
+
+# ── 11a. Smoke: TOOLS static collection ─────────────────────────────────────
+log "Step 11a: Smoke-testing static TOOLS collection (T-P1v3) ..."
+(
+  cd "${ROOT}/rova-agent"
+  uv run python "${ROOT}/scripts/smoke-react-agent.py" 2>&1
+)
+ok "TOOLS smoke passed"
 
 # ── 12. Run npm build in app/ ─────────────────────────────────────────────────
 log "Step 12: Running npm run build in app/ ..."

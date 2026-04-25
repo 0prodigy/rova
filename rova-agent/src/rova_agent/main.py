@@ -85,12 +85,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     pool = await create_pool()
     app.state.pool = pool
 
-    # 3. Tool registry — load from DB + start hot-reload listener
-    from rova_agent.tools.registry.runtime import get_registry
-    registry = get_registry()
-    await registry.load_from_db()
-    await registry.start_hot_reload()
-    app.state.tool_registry = registry
+    # 3. Static tool collection — imported once at startup
+    from rova_agent.tools import TOOLS
+    app.state.tools = TOOLS
+    logger.info("rova_agent.tools_loaded", count=len(TOOLS), names=[t.name for t in TOOLS])
 
     # 4. Inngest client on app state (used by /goal route)
     app.state.inngest_client = _build_inngest_client()
@@ -99,7 +97,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     yield  # ──── application runs ────
 
-    await registry.stop_hot_reload()
     await close_pool()
     logger.info("rova_agent.shutdown")
 

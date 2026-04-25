@@ -1,15 +1,14 @@
 """
-rova_agent.tools.hitl.record_outcome — B5 registry-native record_outcome tool.
+rova_agent.tools.hitl.record_outcome — B5 record_outcome tool.
 
-Distinct from the legacy rova_agent.tools.observations.record_outcome:
-  - Subclasses ToolBase (registry-aware).
-  - Writes to agent_observations using the actual schema from migration 006 +
-    the extended columns dispatcher.py uses (stage, kind, idempotency_key,
-    content_json, output_json, observed_at).
-  - Emits rova/run.outcome_recorded via the inngest_client singleton.
+Writes to agent_observations using the actual schema from migration 006 +
+the extended columns dispatcher.py uses (stage, kind, idempotency_key,
+content_json, output_json, observed_at).
+Emits rova/run.outcome_recorded via the inngest_client singleton.
 
 Args schema (RecordOutcomeArgs):
   run_id:    Agent run UUID.
+  user_id:   Rova user UUID (for RLS attribution in agent_observations).
   node:      LangGraph node name (maps to node_id column, ≤200 chars).
   thought:   One-sentence agent thought (≤200 chars, PRINCIPLES.md §6).
   action:    What the agent did (stored in action jsonb as {"summary": ...}).
@@ -17,8 +16,13 @@ Args schema (RecordOutcomeArgs):
   success:   Whether the action succeeded.
   metadata:  Arbitrary extra data stored in content_json.
 
-Returns:
-  {observation_id: str}
+Returns a dict::
+
+    {"observation_id": str}
+
+On failure returns a dict::
+
+    {"error": str}
 """
 
 from __future__ import annotations
@@ -27,12 +31,11 @@ import json
 import time
 import uuid
 from datetime import datetime, timezone
-from typing import Any, ClassVar, Literal
+from typing import Any, Type
 
 import structlog
+from langchain_core.tools import BaseTool
 from pydantic import BaseModel, Field, field_validator
-
-from rova_agent.tools.registry.base import ToolBase, ToolResult
 
 logger = structlog.get_logger(__name__)
 
@@ -41,6 +44,7 @@ class RecordOutcomeArgs(BaseModel):
     """Validated arguments for record_outcome."""
 
     run_id: str = Field(..., description="Agent run UUID.")
+    user_id: str = Field(..., description="Rova user UUID (for RLS attribution in agent_observations).")
     node: str = Field(..., description="LangGraph node name that produced this outcome.")
     thought: str = Field(
         ...,
@@ -65,7 +69,7 @@ class RecordOutcomeArgs(BaseModel):
         return v
 
 
-class RecordOutcomeTool(ToolBase):
+class RecordOutcomeTool(BaseTool):
     """
     Write an agent_observations row and emit rova/run.outcome_recorded.
 
@@ -74,46 +78,55 @@ class RecordOutcomeTool(ToolBase):
     with outcome".
     """
 
-    name: ClassVar[str] = "record_outcome"
-    description: ClassVar[str] = (
+    name: str = "record_outcome"
+    description: str = (
         "Write an agent_observations row capturing thought/action/outcome. "
         "Emits rova/run.outcome_recorded. Call after every external state change."
     )
-    args_schema: ClassVar[type[BaseModel]] = RecordOutcomeArgs
-    category: ClassVar[str] = "hitl"
-    safe_class: ClassVar[Literal["read", "write", "side_effect"]] = "write"
-    sandbox_required: ClassVar[bool] = False
-    auth_keys: ClassVar[list[str]] = []
+    args_schema: Type[BaseModel] = RecordOutcomeArgs
 
-    async def invoke(
+    # Registry metadata (kept for DB sidecar / routes/tools.py)
+    category: str = "hitl"
+    sandbox_required: bool = False
+
+    def _run(self, *args, **kwargs):
+        raise NotImplementedError("RecordOutcomeTool is async-only; use ainvoke.")
+
+    async def _arun(
         self,
-        args: BaseModel,
-        *,
         run_id: str,
         user_id: str,
-        action_id: str,
-    ) -> ToolResult:
+        node: str,
+        thought: str,
+        action: str,
+        outcome: str,
+        success: bool,
+        metadata: dict[str, Any] | None = None,
+        **kwargs,
+    ) -> dict:
         t0 = time.monotonic()
-        assert isinstance(args, RecordOutcomeArgs)
+        if metadata is None:
+            metadata = {}
 
         obs_id = str(uuid.uuid4())
+        action_id = str(uuid.uuid4())
         idempotency_key = f"record_outcome:{action_id}"
         now = datetime.now(timezone.utc)
 
         # action and outcome columns are JSONB in migration 006
-        action_jsonb = json.dumps({"summary": args.action})
-        outcome_jsonb = json.dumps({"summary": args.outcome, "ok": args.success})
+        action_jsonb = json.dumps({"summary": action})
+        outcome_jsonb = json.dumps({"summary": outcome, "ok": success})
 
         # content_json carries the caller's metadata + correlation ids
         content = {
-            "node": args.node,
+            "node": node,
             "action_id": action_id,
-            "metadata": args.metadata,
+            "metadata": metadata,
         }
         content_json = json.dumps(content)
 
         # output_json carries a slim result summary
-        output_json = json.dumps({"ok": args.success, "node": args.node})
+        output_json = json.dumps({"ok": success, "node": node})
 
         from rova_agent.db import get_pool
 
@@ -127,7 +140,7 @@ class RecordOutcomeTool(ToolBase):
                 FROM agent_observations
                 WHERE run_id = $1::uuid
                 """,
-                args.run_id,
+                run_id,
             ) or 0
 
             async with conn.transaction():
@@ -150,11 +163,11 @@ class RecordOutcomeTool(ToolBase):
                     DO NOTHING
                     """,
                     obs_id,
-                    args.run_id,
+                    run_id,
                     user_id,
                     tick_val,
-                    args.node,                          # node_id
-                    args.thought,                       # thought (≤200 chars)
+                    node,                               # node_id
+                    thought,                            # thought (≤200 chars)
                     action_jsonb,                       # action JSONB
                     outcome_jsonb,                      # outcome JSONB
                     "tool_dispatch",                    # stage
@@ -167,26 +180,21 @@ class RecordOutcomeTool(ToolBase):
 
         # Emit Inngest event (best-effort)
         await _emit_outcome_recorded(
-            run_id=args.run_id,
+            run_id=run_id,
             observation_id=obs_id,
-            node=args.node,
-            success=args.success,
+            node=node,
+            success=success,
         )
 
         logger.info(
             "record_outcome.written",
             obs_id=obs_id,
-            run_id=args.run_id,
-            node=args.node,
-            success=args.success,
+            run_id=run_id,
+            node=node,
+            success=success,
         )
 
-        elapsed = int((time.monotonic() - t0) * 1000)
-        return ToolResult(
-            ok=True,
-            value={"observation_id": obs_id},
-            elapsed_ms=elapsed,
-        )
+        return {"observation_id": obs_id}
 
 
 async def _emit_outcome_recorded(

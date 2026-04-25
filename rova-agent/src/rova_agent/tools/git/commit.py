@@ -7,23 +7,27 @@ Stages files and creates a commit.
   - NEVER uses --amend (always a new commit).
   - Supports optional co-author trailer appended to the commit message.
 
-ToolResult value shape::
+Returns a dict::
 
     {
         "sha":           str,   # full SHA of the new commit
         "message":       str,   # commit message as used
         "files_changed": int,   # number of files in this commit
     }
+
+On failure returns a dict::
+
+    {"error": str}
 """
 
 from __future__ import annotations
 
 import time
-from typing import ClassVar
+from typing import List, Optional, Type
 
+from langchain_core.tools import BaseTool
 from pydantic import BaseModel, Field
 
-from rova_agent.tools.registry.base import ToolBase, ToolResult
 from rova_agent.tools.git._common import detect_repo_root, run_git
 
 
@@ -54,67 +58,64 @@ class GitCommitArgs(BaseModel):
     )
 
 
-class GitCommitTool(ToolBase):
+class GitCommitTool(BaseTool):
     """Stage files and create a git commit in the sandboxed workspace."""
 
-    name: ClassVar[str] = "git_commit"
-    description: ClassVar[str] = (
+    name: str = "git_commit"
+    description: str = (
         "Stage files (or all tracked changes) and commit them. "
         "Pre-commit hooks always run (no --no-verify). "
         "Never amends — always creates a new commit. "
         "Optionally appends a Co-authored-by trailer."
     )
-    args_schema: ClassVar[type[BaseModel]] = GitCommitArgs
-    requires_capability: ClassVar[list[str]] = []
-    safe_class: ClassVar[str] = "side_effect"
-    version: ClassVar[str] = "1.0.0"
-    category: ClassVar[str] = "git"
-    sandbox_required: ClassVar[bool] = True
-    auth_keys: ClassVar[list[str]] = []
+    args_schema: Type[BaseModel] = GitCommitArgs
 
-    async def invoke(
+    # Registry metadata (kept for DB sidecar / routes/tools.py)
+    category: str = "git"
+    sandbox_required: bool = True
+
+    def _run(self, *args, **kwargs):
+        raise NotImplementedError("GitCommitTool is async-only; use ainvoke.")
+
+    async def _arun(
         self,
-        args: GitCommitArgs,  # type: ignore[override]
-        *,
-        run_id: str,
-        user_id: str,
-        action_id: str,
-    ) -> ToolResult:
+        message: str,
+        paths: list[str] | None = None,
+        repo_root: str | None = None,
+        coauthor: str | None = None,
+        **kwargs,
+    ) -> dict:
         t0 = time.monotonic()
 
         # 1. Validate message is non-empty
-        if not args.message.strip():
-            return ToolResult(ok=False, error="commit_message must not be empty", elapsed_ms=0)
+        if not message.strip():
+            return {"error": "commit_message must not be empty"}
 
         # 2. Resolve repo root
         try:
-            root = detect_repo_root(args.repo_root)
+            root = detect_repo_root(repo_root)
         except RuntimeError as exc:
-            return ToolResult(ok=False, error=f"repo_detection_failed: {exc}", elapsed_ms=0)
+            return {"error": f"repo_detection_failed: {exc}"}
 
         # 3. Stage files
-        if args.paths:
-            add_args = ["add", "--"] + args.paths
+        if paths:
+            add_args = ["add", "--"] + paths
         else:
             add_args = ["add", "-A"]
 
         rc_add, _, stderr_add = await run_git(add_args, repo_root=root)
         if rc_add != 0:
             elapsed_ms = int((time.monotonic() - t0) * 1000)
-            return ToolResult(
-                ok=False,
-                error=f"git_add_failed (rc={rc_add}): {stderr_add.strip()}",
-                elapsed_ms=elapsed_ms,
-            )
+            return {"error": f"git_add_failed (rc={rc_add}): {stderr_add.strip()}"}
 
         # 4. Build commit message (optionally with co-author trailer)
-        commit_message = args.message.rstrip()
-        if args.coauthor:
+        commit_message = message.rstrip()
+        if coauthor:
             # Trailer must be separated from body by blank line
             if "\n\n" in commit_message:
-                commit_message += f"\nCo-authored-by: {args.coauthor}"
+                commit_message += f"\nCo-authored-by: {coauthor}"
             else:
-                commit_message += f"\n\nCo-authored-by: {args.coauthor}"
+                commit_message += f"\n\nCo-authored-by: {coauthor}"
 
         # 5. Commit — NEVER --no-verify, NEVER --amend
         rc_commit, stdout_commit, stderr_commit = await run_git(
@@ -124,11 +125,7 @@ class GitCommitTool(ToolBase):
         elapsed_ms = int((time.monotonic() - t0) * 1000)
 
         if rc_commit != 0:
-            return ToolResult(
-                ok=False,
-                error=f"git_commit_failed (rc={rc_commit}): {stderr_commit.strip()}",
-                elapsed_ms=elapsed_ms,
-            )
+            return {"error": f"git_commit_failed (rc={rc_commit}): {stderr_commit.strip()}"}
 
         # 6. Read new HEAD SHA
         rc_sha, sha_out, _ = await run_git(["rev-parse", "HEAD"], repo_root=root)
@@ -141,12 +138,8 @@ class GitCommitTool(ToolBase):
         )
         files_changed = len([f for f in diff_out.splitlines() if f.strip()]) if rc_diff == 0 else 0
 
-        return ToolResult(
-            ok=True,
-            value={
-                "sha": sha,
-                "message": commit_message,
-                "files_changed": files_changed,
-            },
-            elapsed_ms=elapsed_ms,
-        )
+        return {
+            "sha": sha,
+            "message": commit_message,
+            "files_changed": files_changed,
+        }

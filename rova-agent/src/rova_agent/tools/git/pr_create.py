@@ -6,7 +6,7 @@ Opens a GitHub pull request via the `gh` CLI.
 Auth check:
   1. If GITHUB_TOKEN env var is set, it is passed to gh implicitly.
   2. Otherwise, `gh auth status` is run to check stored credentials.
-  3. If neither, returns ok=False with a clear error before touching GitHub.
+  3. If neither, returns error dict before touching GitHub.
 
 gh CLI invocation::
 
@@ -18,34 +18,36 @@ gh CLI invocation::
         [--draft]
         [--label <label>] ...  (one --label flag per label)
 
-ToolResult value shape::
+Returns a dict::
 
     {
         "pr_url":    str,
         "pr_number": int,
         "branch":    str,
     }
+
+On failure returns a dict::
+
+    {"error": str}
 """
 
 from __future__ import annotations
 
 import os
 import time
-from typing import ClassVar
+from typing import Type
 
+from langchain_core.tools import BaseTool
 from pydantic import BaseModel, Field
 
-from rova_agent.tools.registry.base import ToolBase, ToolResult
 from rova_agent.tools.git._common import detect_repo_root, run_gh, run_git
 
 
-async def _check_gh_auth(cwd: "Path") -> str | None:  # noqa: F821
+async def _check_gh_auth(cwd) -> str | None:
     """
     Return None if gh is authenticated, or a descriptive error string.
     Prefers GITHUB_TOKEN env var (fast path); falls back to `gh auth status`.
     """
-    from pathlib import Path as _Path  # local import to keep module-level clean
-
     if os.environ.get("GITHUB_TOKEN"):
         return None  # token is present; gh CLI picks it up automatically
 
@@ -87,82 +89,80 @@ class GhPrCreateArgs(BaseModel):
     )
 
 
-class GhPrCreateTool(ToolBase):
+class GhPrCreateTool(BaseTool):
     """Open a GitHub pull request via the gh CLI."""
 
-    name: ClassVar[str] = "gh_pr_create"
-    description: ClassVar[str] = (
+    name: str = "gh_pr_create"
+    description: str = (
         "Create a GitHub pull request from the current (or specified) branch. "
         "Requires GITHUB_TOKEN env var or `gh auth login`. "
         "Supports draft PRs and label assignment."
     )
-    args_schema: ClassVar[type[BaseModel]] = GhPrCreateArgs
-    requires_capability: ClassVar[list[str]] = []
-    safe_class: ClassVar[str] = "side_effect"
-    version: ClassVar[str] = "1.0.0"
-    category: ClassVar[str] = "git"
-    sandbox_required: ClassVar[bool] = True
-    auth_keys: ClassVar[list[str]] = ["GITHUB_TOKEN"]
+    args_schema: Type[BaseModel] = GhPrCreateArgs
 
-    async def invoke(
+    # Registry metadata (kept for DB sidecar / routes/tools.py)
+    category: str = "git"
+    sandbox_required: bool = True
+    auth_keys: list[str] = ["GITHUB_TOKEN"]
+
+    def _run(self, *args, **kwargs):
+        raise NotImplementedError("GhPrCreateTool is async-only; use ainvoke.")
+
+    async def _arun(
         self,
-        args: GhPrCreateArgs,  # type: ignore[override]
-        *,
-        run_id: str,
-        user_id: str,
-        action_id: str,
-    ) -> ToolResult:
+        title: str,
+        body: str,
+        base: str = "main",
+        head: str | None = None,
+        draft: bool = False,
+        labels: list[str] | None = None,
+        repo_root: str | None = None,
+        **kwargs,
+    ) -> dict:
         t0 = time.monotonic()
+        if labels is None:
+            labels = []
 
         # 1. Resolve repo root
         try:
-            root = detect_repo_root(args.repo_root)
+            root = detect_repo_root(repo_root)
         except RuntimeError as exc:
-            return ToolResult(ok=False, error=f"repo_detection_failed: {exc}", elapsed_ms=0)
+            return {"error": f"repo_detection_failed: {exc}"}
 
         # 2. Auth check
         auth_err = await _check_gh_auth(root)
         if auth_err:
-            return ToolResult(ok=False, error=auth_err, elapsed_ms=0)
+            return {"error": auth_err}
 
         # 3. Resolve head branch (default = current branch)
-        head = args.head
-        if head is None:
+        effective_head = head
+        if effective_head is None:
             rc_head, head_out, head_err = await run_git(
                 ["rev-parse", "--abbrev-ref", "HEAD"],
                 repo_root=root,
             )
             if rc_head != 0:
-                elapsed_ms = int((time.monotonic() - t0) * 1000)
-                return ToolResult(
-                    ok=False,
-                    error=f"could_not_determine_head_branch: {head_err.strip()}",
-                    elapsed_ms=elapsed_ms,
-                )
-            head = head_out.strip()
+                return {"error": f"could_not_determine_head_branch: {head_err.strip()}"}
+            effective_head = head_out.strip()
 
         # 4. Build gh pr create command
         gh_args: list[str] = [
             "pr", "create",
-            "--title", args.title,
-            "--body", args.body,
-            "--base", args.base,
-            "--head", head,
+            "--title", title,
+            "--body", body,
+            "--base", base,
+            "--head", effective_head,
         ]
-        if args.draft:
+        if draft:
             gh_args.append("--draft")
-        for label in args.labels:
+        for label in labels:
             gh_args += ["--label", label]
 
         rc, stdout, stderr = await run_gh(gh_args, cwd=root, timeout=60.0)
         elapsed_ms = int((time.monotonic() - t0) * 1000)
 
         if rc != 0:
-            return ToolResult(
-                ok=False,
-                error=f"gh_pr_create_failed (rc={rc}): {stderr.strip()}",
-                elapsed_ms=elapsed_ms,
-            )
+            return {"error": f"gh_pr_create_failed (rc={rc}): {stderr.strip()}"}
 
         # 5. Parse output: gh prints the PR URL on stdout
         pr_url = stdout.strip().splitlines()[-1] if stdout.strip() else ""
@@ -174,12 +174,8 @@ class GhPrCreateTool(ToolBase):
             except ValueError:
                 pr_number = 0
 
-        return ToolResult(
-            ok=True,
-            value={
-                "pr_url": pr_url,
-                "pr_number": pr_number,
-                "branch": head,
-            },
-            elapsed_ms=elapsed_ms,
-        )
+        return {
+            "pr_url": pr_url,
+            "pr_number": pr_number,
+            "branch": effective_head,
+        }
