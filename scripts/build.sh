@@ -31,4 +31,7 @@ log "Verifying static TOOLS collection (T-P1v3) ..."
   uv run python "${REPO_ROOT}/scripts/smoke-react-agent.py" 2>&1
 )
 
+log "Running B2 shell + file tools smoke (T-P1v3-B2) ..."
+bash "${REPO_ROOT}/scripts/smoke-b2-tools.sh"
+
 log "All images built successfully."
