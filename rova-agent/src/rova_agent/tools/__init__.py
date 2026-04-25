@@ -25,6 +25,9 @@ from rova_agent.tools.shell.bash import BashExecTool
 from rova_agent.tools.files.edit import FileEditTool
 from rova_agent.tools.files.toolkit import get_file_tools
 
+# B3: Web search, fetch, browse tools
+from rova_agent.tools.web import get_web_tools
+
 TOOLS: list[BaseTool] = [
     AskUserTool(),
     RecordOutcomeTool(),
@@ -38,6 +41,8 @@ TOOLS: list[BaseTool] = [
     BashExecTool(),
     FileEditTool(),
     *get_file_tools(),
+    # B3: web tools
+    *get_web_tools(),
 ]
 
 
@@ -64,6 +69,8 @@ __all__ = [
     "BashExecTool",
     "FileEditTool",
     "get_file_tools",
+    # B3
+    "get_web_tools",
     "TOOLS",
     "get_tools",
 ]
