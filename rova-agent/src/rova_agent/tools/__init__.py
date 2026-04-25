@@ -23,6 +23,11 @@ from rova_agent.tools.git.push import GitPushTool
 from rova_agent.tools.git.pr_create import GhPrCreateTool
 from rova_agent.tools.git.pr_status import GhPrStatusTool
 
+# B2: Shell + file tools
+from rova_agent.tools.shell.bash import BashExecTool
+from rova_agent.tools.files.edit import FileEditTool
+from rova_agent.tools.files.toolkit import get_file_tools
+
 TOOLS: list[BaseTool] = [
     AskUserTool(),
     RecordOutcomeTool(),
@@ -32,6 +37,10 @@ TOOLS: list[BaseTool] = [
     GitPushTool(),
     GhPrCreateTool(),
     GhPrStatusTool(),
+    # B2: shell + file tools
+    BashExecTool(),
+    FileEditTool(),
+    *get_file_tools(),
 ]
 
 
@@ -97,6 +106,10 @@ __all__ = [
     "GitPushTool",
     "GhPrCreateTool",
     "GhPrStatusTool",
+    # B2
+    "BashExecTool",
+    "FileEditTool",
+    "get_file_tools",
     "TOOLS",
     "get_tools",
 ]
