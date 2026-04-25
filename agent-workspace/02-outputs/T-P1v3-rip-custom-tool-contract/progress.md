@@ -68,6 +68,20 @@ cd rova-agent && uv run python ../scripts/smoke-react-agent.py
 cd rova-agent && uv run pytest tests/tools/ -v
 ```
 
+## Scope Deviations (Planner Approval Required)
+
+### PostDetail.tsx restoration
+Commit `1e98bb4` (T-P1v3-B6 on this branch) deliberately deleted `app/src/components/handoff/PostDetail.tsx` with message "remove stray PostDetail.tsx (F1 file, not part of B6)". However `Dashboard.tsx` (legacy pre-pivot, `@ts-nocheck`) imports it — so the deletion broke `npm run build`. To satisfy the ticket's hard rule ("npm run build must pass"), `PostDetail.tsx` was restored from the M4 commit (`f74230a`) in commit `2c50fa6`. Planner must decide: keep restoration, or remove the import from `Dashboard.tsx` (also legacy), or defer to P2 rebuild. See `questions.md` Q3.
+
+### Pre-existing `app/` lint errors
+`npm run lint` in `app/` produces 51 errors + 19 warnings in pre-pivot legacy files untouched by T-P1v3. Planner must confirm whether these pre-existing errors block this ticket's done bar or are deferred to P2. See `questions.md` Q1.
+
+### Pre-existing `test_health_endpoint` failure
+`tests/test_smoke_goal.py::test_health_endpoint` fails due to `INNGEST_SIGNING_KEY` validation introduced in M8-f. T-P1v3 did not cause this. Fix is one line in the test (`INNGEST_SIGNING_KEY="0" * 64`), but it belongs to M8-f scope. See `questions.md` Q4.
+
+### `create_react_agent` deprecation warning
+`langgraph.prebuilt.create_react_agent` emits a `LangGraphDeprecatedSinceV10` warning (moved to `langchain.agents`). Switching imports requires adding the `langchain` package (not just `langchain-core` + `langgraph`), which is over-reach for a refactor ticket. Deferred — the current import still works in langgraph 1.1.9.
+
 ## Known Limitations
 
 - `tool_registry` hot-reload (LISTEN/NOTIFY) is gone. Tool list requires restart to change.
