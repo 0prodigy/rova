@@ -205,6 +205,14 @@ Expected output (with placeholder GEMINI_API_KEY as in current .env.local):
 2. **Browser-use robustness:** Retry budget for anti-automation failures (CAPTCHA, rate limit)? Timeout per job?
 3. **Portal adapter priority:** Ship with Indeed only, or LinkedIn/Glassdoor in MVP? (Brief recommends Indeed MVP + P2 for others)
 4. **Learning & memory scope:** Should successful techniques be promoted as shared skills, or kept user-private?
+5. **ADR-027 vs M026 skill schema:** Brief uses two tables (skill_library + cross_user_skills); ADR-027 specifies single `skills` table with scope column. Planner to decide which shape is canonical. (Filed by T-P1-W1-db, 2026-04-25)
+6. **Vector dimension for skills:** M026 uses vector(1536) per brief; existing memory tables use vector(768). Planner to confirm embedding model choice for skills retrieval. (Filed by T-P1-W1-db, 2026-04-25)
+
+### P1-W1-db Status (2026-04-25)
+- [x] Migration 026 applied to hosted Supabase — 4 new tables, RLS, HNSW indexes, 4 seed rows
+- [x] E2E tests 18-25 added and passing
+- [x] ADR conflicts flagged in questions.md
+- [ ] Planner sign-off on ADR-027 conflict (Q1) and vector dimension (Q2) pending
 
 ---
 
