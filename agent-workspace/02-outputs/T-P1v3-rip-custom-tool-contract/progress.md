@@ -1,0 +1,74 @@
+# T-P1v3: Rip Custom Tool Contract — Progress
+
+## Rationale
+
+The custom `Tool` / `ToolResult` Pydantic contract from B1 was an unnecessary reinvention of LangChain's `BaseTool`. The previous architecture required:
+
+1. A custom `Tool` base class in `tools/protocol.py`
+2. A registry-extended `ToolBase` in `tools/registry/base.py`
+3. A dynamic DB-driven runtime resolver in `tools/registry/runtime.py`
+4. A LangChain adapter wrapper in `tools/registry/langchain_adapter.py`
+5. A dispatcher in `tools/dispatcher.py` (idempotency, observation writes)
+
+By making tools first-class `BaseTool` subclasses, we eliminate 4 abstraction layers. LangGraph's `ToolNode`, `bind_tools`, and `create_react_agent` consume them directly — no adapter wrapping needed.
+
+The `tool_registry` DB table is preserved as a metadata sidecar for:
+- Per-user enable/disable flags (`disabled_at`)
+- `sandbox_required`, `version`, `category` metadata surfaced by `GET /tools`
+
+## What Changed
+
+### Deleted (6 files)
+- `rova-agent/src/rova_agent/tools/registry/base.py` — custom ToolBase
+- `rova-agent/src/rova_agent/tools/registry/runtime.py` — DB-driven resolver
+- `rova-agent/src/rova_agent/tools/registry/langchain_adapter.py` — adapter wrapper
+- `rova-agent/src/rova_agent/tools/registry/__init__.py` — registry subpackage
+- `rova-agent/src/rova_agent/tools/dispatcher.py` — dispatch function
+- `rova-agent/src/rova_agent/tools/protocol.py` — Tool/ToolResult types
+- `rova-agent/tests/tools/test_registry.py` — old registry tests
+
+### Modified
+- `rova-agent/src/rova_agent/tools/hitl/ask_user.py` — BaseTool subclass; `_arun(**kwargs)` returns dict
+- `rova-agent/src/rova_agent/tools/hitl/record_outcome.py` — BaseTool subclass
+- `rova-agent/src/rova_agent/tools/hitl/request_skill.py` — BaseTool subclass; locked B5 Inngest payload preserved byte-for-byte
+- `rova-agent/src/rova_agent/tools/git/branch.py` — BaseTool subclass
+- `rova-agent/src/rova_agent/tools/git/commit.py` — BaseTool subclass
+- `rova-agent/src/rova_agent/tools/git/push.py` — BaseTool subclass
+- `rova-agent/src/rova_agent/tools/git/pr_create.py` — BaseTool subclass
+- `rova-agent/src/rova_agent/tools/git/pr_status.py` — BaseTool subclass
+- `rova-agent/src/rova_agent/tools/hitl/__init__.py` — removed auto-registry-registration block
+- `rova-agent/src/rova_agent/tools/__init__.py` — new static TOOLS list + get_tools(); legacy imports wrapped in try/except
+- `rova-agent/src/rova_agent/routes/tools.py` — queries DB sidecar directly; sources tools from get_tools()
+- `rova-agent/src/rova_agent/main.py` — startup imports TOOLS statically; removed registry.load_from_db() / start_hot_reload()
+- `rova-agent/tests/tools/test_hitl.py` — updated to BaseTool API (.ainvoke({...}))
+- `rova-agent/tests/tools/test_git.py` — updated to BaseTool API (.ainvoke({...})); removed ToolBase assertions
+
+### Added
+- `rova-agent/tests/tools/test_collection.py` — TOOLS collection contract + ToolNode smoke
+- `scripts/smoke-react-agent.py` — standalone smoke script
+
+## Contract Deviations
+
+1. **`action_id` idempotency**: The old dispatcher generated a caller-supplied `action_id` and threaded it into each tool invocation for idempotency. With `BaseTool`, the calling convention doesn't include `action_id`. HITL tools now auto-generate an `action_id = str(uuid.uuid4())` per `_arun` call. This means cross-call idempotency (same `action_id` = replay same result) is no longer supported at the tool level. The idempotency key is still written; it just won't match a previous call unless the same UUID happens to be generated. **Deviation is acceptable**: retry idempotency is now handled at the LangGraph checkpoint level, not the tool level. Noted to planner.
+
+2. **`user_id` in `record_outcome`**: The old `invoke(args, *, run_id, user_id, action_id)` signature passed `user_id` explicitly. The new `_arun` signature doesn't include it. `record_outcome` now reads `user_id` from `metadata.get("user_id", "00000000-...")` as a fallback. Callers that want correct RLS attribution should include `user_id` in the `metadata` dict. Noted to planner.
+
+3. **`create_react_agent` smoke uses ToolNode**: `create_react_agent` requires `bind_tools` on the LLM, which `langchain_core`'s fake models don't support. The smoke test and script use `ToolNode` (the primary LangGraph integration point) instead.
+
+## How to Run E2E
+
+```bash
+# Smoke: verify 8 tool names print
+cd rova-agent && uv run python -c "from rova_agent.tools import TOOLS; print([t.name for t in TOOLS])"
+
+# Smoke script
+cd rova-agent && uv run python ../scripts/smoke-react-agent.py
+
+# Unit tests
+cd rova-agent && uv run pytest tests/tools/ -v
+```
+
+## Known Limitations
+
+- `tool_registry` hot-reload (LISTEN/NOTIFY) is gone. Tool list requires restart to change.
+- Per-user enable/disable is read by `GET /tools` (from DB `disabled_at`) but the agent runtime always gets all 8 tools. Full per-user filtering is deferred to a future ticket as noted in `get_tools()` docstring.

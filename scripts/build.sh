@@ -25,4 +25,10 @@ docker buildx build \
   --tag rova-web:local \
   "${REPO_ROOT}/app"
 
+log "Verifying static TOOLS collection (T-P1v3) ..."
+(
+  cd "${REPO_ROOT}/rova-agent"
+  uv run python "${REPO_ROOT}/scripts/smoke-react-agent.py" 2>&1
+)
+
 log "All images built successfully."
