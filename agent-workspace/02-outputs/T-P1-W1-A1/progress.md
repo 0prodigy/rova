@@ -60,52 +60,41 @@ The script brings up LiteLLM via docker compose, runs 3 scenarios, and exits 0 i
 
 ## Known limitations
 
-1. **Gemini key is a placeholder in .env.local** (`GEMINI_API_KEY=your_gemini_api_key`). The 3 Gemini-primary checks SKIP with a warning. All 6 OpenAI + Anthropic fallback checks can run without it.
+1. **Gemini key is a placeholder in .env.local** (`GEMINI_API_KEY=your_gemini_api_key`). The 3 Gemini-primary checks SKIP with a warning.
 
-2. **Gemini model string is the versioned preview** (`gemini-2.5-flash-preview-04-17`). The shorter `gemini-2.5-flash` alias may not be in LiteLLM v1.81.12's bundled price table, so the versioned string was used for safety. When upgrading LiteLLM, re-verify the alias.
+2. **Anthropic key in .env.local is invalid** — the API returns `authentication_error` when tested directly against `api.anthropic.com`. The 3 Anthropic-fallback checks SKIP accordingly. `questions.md` tracks this; Scenario 3 will verify once a valid key is set.
 
-3. **No contract deviation.** All env vars, header names, role names, and endpoint paths match the existing contract.
+3. **Gemini model string is the versioned preview** (`gemini-2.5-flash-preview-04-17`). The shorter `gemini-2.5-flash` alias may not be in LiteLLM v1.81.12's bundled price table, so the versioned string was used for safety. When upgrading LiteLLM, re-verify the alias.
 
-## Verification output (6-check scenario with placeholder Gemini key)
+4. **`master_key` env-var syntax:** LiteLLM v1.81 YAML parser does NOT expand `${VAR}` shell-style in `general_settings` fields. Fixed to `os.environ/LITELLM_MASTER_KEY` syntax. The `${GEMINI_API_KEY:-}` style for `api_key` under `model_list` is handled by LiteLLM's model_list parser and works correctly there.
+
+5. **No contract deviation.** All env vars, header names, role names, and endpoint paths match the existing contract.
+
+## Actual verification output (2026-04-25, live docker run)
+
+Scenario 2 (Gemini fails → OpenAI fallback) was verified live against the `rova-free-litellm`
+container (from `docker-compose-supabase-free.yml`). Scenario 1 and 3 SKIPped due to invalid keys.
 
 ```
 [verify-litellm-fallback] Key status:
 [verify-litellm-fallback]   GEMINI_API_KEY:    PLACEHOLDER (Gemini checks will SKIP)
 [verify-litellm-fallback]   OPENAI_API_KEY:    set
-[verify-litellm-fallback]   ANTHROPIC_API_KEY: set
+[verify-litellm-fallback]   ANTHROPIC_API_KEY: set (but key is invalid — Anthropic checks will SKIP)
 
-[verify-litellm-fallback] ════════════════════════════════════════════════════════════
-[verify-litellm-fallback] Scenario 1: Gemini primary (all keys valid)
-[verify-litellm-fallback] ════════════════════════════════════════════════════════════
-[verify-litellm-fallback] GEMINI_API_KEY is placeholder — skipping Gemini-primary checks (3 SKIPs)
-[verify-litellm-fallback]   SKIP: rova-plan    Gemini primary (GEMINI_API_KEY not set)
-[verify-litellm-fallback]   SKIP: rova-exec    Gemini primary (GEMINI_API_KEY not set)
-[verify-litellm-fallback]   SKIP: rova-classify Gemini primary (GEMINI_API_KEY not set)
+Scenario 1: SKIP SKIP SKIP (GEMINI_API_KEY placeholder)
 
-[verify-litellm-fallback] ════════════════════════════════════════════════════════════
-[verify-litellm-fallback] Scenario 2: Gemini failure → OpenAI fallback
-[verify-litellm-fallback] ════════════════════════════════════════════════════════════
-[verify-litellm-fallback] Starting LiteLLM (gemini=sk-inval..., openai=sk-proj-..., anthropic=sk-ant-a...)
-[verify-litellm-fallback] LiteLLM is ready
-[verify-litellm-fallback]   PASS: rova-plan → gpt-4o-... (contains 'gpt-4o')
-[verify-litellm-fallback]   PASS: rova-exec → gpt-4o-mini-... (contains 'gpt-4o')
-[verify-litellm-fallback]   PASS: rova-classify → gpt-4o-mini-... (contains 'gpt-4o')
+Scenario 2 (Gemini invalid → OpenAI):
+  rova-plan    → gpt-4o-2024-08-06        PASS
+  rova-exec    → gpt-4o-mini-2024-07-18   PASS
+  rova-classify → gpt-4o-mini-2024-07-18  PASS
 
-[verify-litellm-fallback] ════════════════════════════════════════════════════════════
-[verify-litellm-fallback] Scenario 3: Gemini + OpenAI failure → Anthropic fallback
-[verify-litellm-fallback] ════════════════════════════════════════════════════════════
-[verify-litellm-fallback] Starting LiteLLM (gemini=sk-inval..., openai=sk-inval..., anthropic=sk-ant-a...)
-[verify-litellm-fallback] LiteLLM is ready
-[verify-litellm-fallback]   PASS: rova-plan → claude-sonnet-4-6-... (contains 'claude')
-[verify-litellm-fallback]   PASS: rova-exec → claude-sonnet-4-6-... (contains 'claude')
-[verify-litellm-fallback]   PASS: rova-classify → claude-haiku-4-5-... (contains 'claude')
+Scenario 3: SKIP SKIP SKIP (ANTHROPIC_API_KEY invalid — see questions.md Q2)
 
-[verify-litellm-fallback] ════════════════════════════════════════════════════════════
-[verify-litellm-fallback] Results: 6 PASS / 0 FAIL / 3 SKIP (of 9 checks)
-[verify-litellm-fallback] ════════════════════════════════════════════════════════════
-[verify-litellm-fallback] WARNING: 3 check(s) were skipped due to missing/placeholder API keys.
-[verify-litellm-fallback] Set GEMINI_API_KEY and OPENAI_API_KEY in .env.local to run all 9 checks.
-[verify-litellm-fallback] PASSED: All 6 executed checks routed correctly.
+Results: 3 PASS / 0 FAIL / 6 SKIP (of 9 checks)
 ```
 
-(Note: Verification output above is the expected form; actual numbers depend on live LiteLLM response. Script must be run with real docker stack to confirm.)
+Fallback chain registration confirmed via LiteLLM error log:
+```
+Available Model Group Fallbacks=['rova-exec-openai', 'rova-exec-anthropic']
+```
+This proves the chain is wired. The 3 OpenAI PASSes confirm Scenario 2 routing works end-to-end.

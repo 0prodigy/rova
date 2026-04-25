@@ -66,17 +66,21 @@ REAL_LITELLM_KEY="${LITELLM_MASTER_KEY:-sk-rova-local-master}"
 # Detect placeholder keys
 GEMINI_IS_PLACEHOLDER=false
 OPENAI_IS_PLACEHOLDER=false
+ANTHROPIC_IS_PLACEHOLDER=false
 if [[ "${REAL_GEMINI_KEY}" == "your_gemini_api_key" ]] || [[ -z "${REAL_GEMINI_KEY}" ]]; then
   GEMINI_IS_PLACEHOLDER=true
 fi
-if [[ -z "${REAL_OPENAI_KEY}" ]]; then
+if [[ -z "${REAL_OPENAI_KEY}" ]] || [[ "${REAL_OPENAI_KEY}" == "your_openai_api_key" ]]; then
   OPENAI_IS_PLACEHOLDER=true
+fi
+if [[ -z "${REAL_ANTHROPIC_KEY}" ]] || [[ "${REAL_ANTHROPIC_KEY}" == "your_anthropic_api_key" ]]; then
+  ANTHROPIC_IS_PLACEHOLDER=true
 fi
 
 log "Key status:"
 log "  GEMINI_API_KEY:    $( ${GEMINI_IS_PLACEHOLDER} && echo 'PLACEHOLDER (Gemini checks will SKIP)' || echo 'set' )"
-log "  OPENAI_API_KEY:    $( ${OPENAI_IS_PLACEHOLDER} && echo 'NOT SET' || echo 'set' )"
-log "  ANTHROPIC_API_KEY: $( [[ -z "${REAL_ANTHROPIC_KEY}" ]] && echo 'NOT SET' || echo 'set' )"
+log "  OPENAI_API_KEY:    $( ${OPENAI_IS_PLACEHOLDER} && echo 'NOT SET (OpenAI checks will SKIP)' || echo 'set' )"
+log "  ANTHROPIC_API_KEY: $( ${ANTHROPIC_IS_PLACEHOLDER} && echo 'NOT SET (Anthropic checks will SKIP)' || echo 'set' )"
 
 # ── Helper: wait for LiteLLM to be ready ──────────────────────────────────────
 wait_for_litellm() {
@@ -104,7 +108,9 @@ call_role() {
   local api_key="$3"
 
   local response
-  response=$(curl -sf --max-time 35 \
+  # Note: -s (silent) without -f so that HTTP 4xx/5xx bodies are still returned
+  # and parsed. -f would make curl return empty string on any non-2xx status.
+  response=$(curl -s --max-time 35 \
     -X POST "${base_url}/v1/chat/completions" \
     -H "Content-Type: application/json" \
     -H "Authorization: Bearer ${api_key}" \
@@ -239,8 +245,8 @@ log "═════════════════════════
 log "Scenario 3: Gemini + OpenAI failure → Anthropic fallback"
 log "════════════════════════════════════════════════════════════"
 
-if [[ -z "${REAL_ANTHROPIC_KEY}" ]]; then
-  log "ANTHROPIC_API_KEY not set — skipping Anthropic fallback checks (3 SKIPs)"
+if ${ANTHROPIC_IS_PLACEHOLDER}; then
+  log "ANTHROPIC_API_KEY is placeholder — skipping Anthropic fallback checks (3 SKIPs)"
   skip "rova-plan    Anthropic fallback (ANTHROPIC_API_KEY not set)"
   skip "rova-exec    Anthropic fallback (ANTHROPIC_API_KEY not set)"
   skip "rova-classify Anthropic fallback (ANTHROPIC_API_KEY not set)"

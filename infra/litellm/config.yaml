@@ -26,7 +26,9 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 general_settings:
-  master_key: ${LITELLM_MASTER_KEY}
+  # os.environ/ prefix is required for LiteLLM v1.81 YAML env-var substitution.
+  # ${VAR} shell-style does NOT work for general_settings fields — it is stored literally.
+  master_key: os.environ/LITELLM_MASTER_KEY
   # Config-file-only routing — no DB-backed model store.
   # Set store_model_in_db: true + DATABASE_URL to enable admin UI model management.
   store_model_in_db: false
