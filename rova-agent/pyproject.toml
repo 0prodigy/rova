@@ -99,3 +99,6 @@ venv = ".venv"
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+markers = [
+    "requires_browser: tests that need a real Playwright browser installed",
+]
