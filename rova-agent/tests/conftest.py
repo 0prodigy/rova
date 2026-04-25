@@ -20,7 +20,7 @@ TEST_ENV = {
     "LANGFUSE_SECRET_KEY": "sk-lf-test-secret",
     "LANGFUSE_HOST": "http://localhost:3002",
     "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
-    "INNGEST_SIGNING_KEY": "test-inngest-signing-key",
+    "INNGEST_SIGNING_KEY": "0" * 64,  # 64-hex placeholder; passes settings validator
     "INNGEST_EVENT_KEY": "test-inngest-event-key",
     "ENV": "test",
     "LOG_LEVEL": "WARNING",

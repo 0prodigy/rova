@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# apply-local-migrations.sh — apply every supabase/migrations/*.sql against
+# $DATABASE_URL in order, one transaction per file. Idempotent: repeated runs
+# are no-ops because every migration uses IF NOT EXISTS / ADD VALUE IF NOT EXISTS
+# / DO $$ ... EXCEPTION WHEN duplicate_object NULL $$ patterns (ADR-034).
+#
+# Usage:
+#   DATABASE_URL='postgresql://...' ./scripts/db/apply-local-migrations.sh
+set -euo pipefail
+
+if [ -z "${DATABASE_URL:-}" ]; then
+  if [ -f .env.local ]; then
+    # shellcheck disable=SC1091
+    set -a; . .env.local; set +a
+  fi
+fi
+: "${DATABASE_URL:?DATABASE_URL is required}"
+
+MIGRATIONS_DIR="${MIGRATIONS_DIR:-supabase/migrations}"
+if [ ! -d "$MIGRATIONS_DIR" ]; then
+  echo "error: $MIGRATIONS_DIR not found" >&2
+  exit 1
+fi
+
+shopt -s nullglob
+files=( "$MIGRATIONS_DIR"/*.sql )
+shopt -u nullglob
+if [ ${#files[@]} -eq 0 ]; then
+  echo "no migrations in $MIGRATIONS_DIR"
+  exit 0
+fi
+
+echo "Applying ${#files[@]} migrations to $DATABASE_URL"
+for f in "${files[@]}"; do
+  printf '  -> %s ... ' "$(basename "$f")"
+  if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -q -f "$f" >/dev/null; then
+    echo ok
+  else
+    echo "FAIL"
+    exit 1
+  fi
+done
+
+echo "All migrations applied."
