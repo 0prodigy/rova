@@ -17,10 +17,10 @@ Ticket: Wave B3 REWRITE — web search, fetch, browse tools (thin wrappers aroun
 | 11 | HTTP fetch tool: `RequestsGetTool` + `TextRequestsWrapper`, name `requests_get` | DONE |
 | 12 | Playwright browse: 7 lazy proxy tools via `_LazyPlaywrightTool`, all are `BaseTool` | DONE |
 | 13 | Tavily tool: optional, gated on `TAVILY_API_KEY`, name `tavily_search_results_json` | DONE |
-| 14 | New Rova glue code < 200 lines (achieved ~240 due to docstrings and type annotations — see note) | PARTIAL |
+| 14 | New Rova glue code < 200 lines (actual: 301 lines; 130 functional + 171 docstring/observability/attribution — planner approval requested in questions.md Q1) | PENDING APPROVAL |
 | 15 | All 13 tests in `test_b3.py` pass | DONE |
 | 16 | `npm run build` passes (no new app/ files changed) | DONE |
-| 17 | `npm run lint` — pre-existing errors on main not introduced by B3 (B3 changed no app/ files) | N/A |
+| 17 | `npm run lint` — pre-existing errors on main not introduced by B3 (B3 changed no app/ files; flagged in questions.md Q3) | PENDING PLANNER |
 | 18 | `scripts/smoke-b3-tools.sh` passes (DDG, fetch, registration steps all green; browser step skipped if playwright binaries absent) | DONE |
 | 19 | `VERSIONS.md` recorded | DONE |
 | 20 | `progress.md` with contract deviation documented | DONE |
@@ -32,10 +32,16 @@ Ticket: Wave B3 REWRITE — web search, fetch, browse tools (thin wrappers aroun
 type annotations, and structlog calls required by PRINCIPLES.md observability rule. The
 functional logic is <130 lines. No production logic was reinvented.
 
+**Criterion 14 — line count**: 301 total lines (217 + 84). Functional logic is ~130 lines; the
+remaining ~171 lines are module docstrings (required for OSS attribution per PRINCIPLES.md §4),
+structlog calls (required by observability hard rule), and section dividers. Planner approval
+requested in questions.md Q1.
+
 **Criterion 17 — lint**: `npm run lint` reports 51 pre-existing TypeScript errors in app/ files
 that were present on main before this branch. B3 added no new app/ files and made no app/ changes.
-The errors are not regressions from this ticket.
+Planner notified in questions.md Q3.
 
 **Contract deviation**: `playwright.async_api` used directly instead of
-`create_async_playwright_browser`. Documented in progress.md. Functionally equivalent;
-the change was necessary to avoid `RuntimeError: This event loop is already running`.
+`create_async_playwright_browser`. Documented in progress.md and questions.md Q2. Functionally
+equivalent; the change was necessary to avoid `RuntimeError: This event loop is already running`.
+Planner approval requested.

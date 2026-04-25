@@ -70,6 +70,17 @@ browser = await pw.chromium.launch(headless=True)
 avoids this problem entirely. The resulting `AsyncBrowser` object is identical and is passed to
 `PlayWrightBrowserToolkit.from_browser(async_browser=browser)` exactly as intended.
 
+## Pre-existing test failure (not introduced by B3)
+
+`tests/test_smoke_goal.py::test_health_endpoint` fails with:
+```
+pydantic_core.ValidationError: INNGEST_SIGNING_KEY must be a 64-character hex string
+```
+This failure is present on main before this branch. The test uses `test-inngest-signing-key` which
+no longer passes the stricter validator added in a prior ticket. B3 did not modify `Settings`,
+`main.py` lifespan settings loading, or `test_smoke_goal.py`. Full suite: 65 passed, 1 pre-existing
+failed, 2 warnings.
+
 ## Known limitations
 
 1. `_LazyPlaywrightTool._arun()` rebuilds the `PlayWrightBrowserToolkit` on every invocation
