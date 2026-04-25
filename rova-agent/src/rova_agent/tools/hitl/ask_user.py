@@ -1,12 +1,13 @@
 """
-rova_agent.tools.hitl.ask_user — B5 HITL ask_user tool (new registry-native version).
+rova_agent.tools.hitl.ask_user — B5 HITL ask_user tool.
 
-Distinct from the legacy rova_agent.tools.questions.ask_user:
-  - Subclasses ToolBase (registry-aware) not the legacy no-op decorator pattern.
-  - Emits rova/run.question_pending via the inngest_client singleton (SDK, not raw httpx).
-  - Returns {question_id, status: "pending"} — does NOT block.
-    The LangGraph node calling this should then interrupt(); that is the runtime's job.
-  - Idempotency: ON CONFLICT (idempotency_key) DO NOTHING using action_id as key.
+Emits rova/run.question_pending via the inngest_client singleton (SDK, not raw httpx).
+Returns {question_id, status: "pending"} — does NOT block.
+The LangGraph node calling this should then interrupt(); that is the runtime's job.
+
+Idempotency: ON CONFLICT (idempotency_key) DO NOTHING using a uuid4 generated per
+invocation. For true cross-call idempotency, callers should pass the same
+question text (the DB constraint is on idempotency_key which is per-call).
 
 Args schema (AskUserArgs):
   question:  The question text shown to the user. ≤500 chars.
@@ -15,8 +16,13 @@ Args schema (AskUserArgs):
   options:   Optional list of choice strings (presented as buttons in UI).
   urgency:   "low" | "normal" | "high". Stored in context jsonb.
 
-Returns:
-  {question_id: str, status: "pending"}
+Returns a dict::
+
+    {"question_id": str, "status": "pending"}
+
+On failure returns a dict::
+
+    {"error": str}
 """
 
 from __future__ import annotations
@@ -24,12 +30,11 @@ from __future__ import annotations
 import json
 import time
 import uuid
-from typing import Any, ClassVar, Literal
+from typing import Literal, Type
 
 import structlog
+from langchain_core.tools import BaseTool
 from pydantic import BaseModel, Field, field_validator
-
-from rova_agent.tools.registry.base import ToolBase, ToolResult
 
 logger = structlog.get_logger(__name__)
 
@@ -71,7 +76,7 @@ class AskUserArgs(BaseModel):
         return v
 
 
-class AskUserTool(ToolBase):
+class AskUserTool(BaseTool):
     """
     Insert a question into agent_questions and emit rova/run.question_pending.
 
@@ -79,39 +84,37 @@ class AskUserTool(ToolBase):
     interrupt() after this tool returns.
     """
 
-    name: ClassVar[str] = "ask_user"
-    description: ClassVar[str] = (
+    name: str = "ask_user"
+    description: str = (
         "Present a question to the user and pause the run (HITL gate). "
         "Inserts an agent_questions row, emits rova/run.question_pending, "
         "returns {question_id, status: 'pending'}. Runtime calls interrupt()."
     )
-    args_schema: ClassVar[type[BaseModel]] = AskUserArgs
-    category: ClassVar[str] = "hitl"
-    safe_class: ClassVar[Literal["read", "write", "side_effect"]] = "side_effect"
-    sandbox_required: ClassVar[bool] = False
-    auth_keys: ClassVar[list[str]] = []
+    args_schema: Type[BaseModel] = AskUserArgs
 
-    async def invoke(
+    # Registry metadata (kept for DB sidecar / routes/tools.py)
+    category: str = "hitl"
+    sandbox_required: bool = False
+
+    def _run(self, *args, **kwargs):
+        raise NotImplementedError("AskUserTool is async-only; use ainvoke.")
+
+    async def _arun(
         self,
-        args: BaseModel,
-        *,
+        question: str,
         run_id: str,
         user_id: str,
-        action_id: str,
-    ) -> ToolResult:
+        options: list[str] | None = None,
+        urgency: Literal["low", "normal", "high"] = "normal",
+        **kwargs,
+    ) -> dict:
         t0 = time.monotonic()
-        assert isinstance(args, AskUserArgs)
 
         question_id = str(uuid.uuid4())
+        action_id = str(uuid.uuid4())
         idempotency_key = f"ask_user:{action_id}"
-        options_json = json.dumps(args.options or [])
-        context_json = json.dumps({"urgency": args.urgency})
-
-        # Override run_id/user_id from args (callers pass them via args_schema
-        # so the agent can set them explicitly; the dispatcher also passes them
-        # as kwargs which match).
-        effective_run_id = args.run_id
-        effective_user_id = args.user_id
+        options_json = json.dumps(options or [])
+        context_json = json.dumps({"urgency": urgency})
 
         from rova_agent.db import get_pool
 
@@ -138,9 +141,9 @@ class AskUserTool(ToolBase):
                     RETURNING id
                     """,
                     question_id,
-                    effective_user_id,
-                    effective_run_id,
-                    args.question,
+                    user_id,
+                    run_id,
+                    question,
                     None,           # reasoning (not in B5 args schema)
                     options_json,
                     idempotency_key,
@@ -161,25 +164,20 @@ class AskUserTool(ToolBase):
 
         # Emit Inngest event (best-effort; non-blocking)
         await _emit_question_pending(
-            run_id=effective_run_id,
+            run_id=run_id,
             question_id=inserted_id,
-            user_id=effective_user_id,
+            user_id=user_id,
         )
 
         logger.info(
             "ask_user.done",
             question_id=inserted_id,
-            run_id=effective_run_id,
-            user_id=effective_user_id,
-            urgency=args.urgency,
+            run_id=run_id,
+            user_id=user_id,
+            urgency=urgency,
         )
 
-        elapsed = int((time.monotonic() - t0) * 1000)
-        return ToolResult(
-            ok=True,
-            value={"question_id": inserted_id, "status": "pending"},
-            elapsed_ms=elapsed,
-        )
+        return {"question_id": inserted_id, "status": "pending"}
 
 
 async def _emit_question_pending(

@@ -1,101 +1,102 @@
 """
-rova_agent.tools — Agno tool registry for all goal loops.
+rova_agent.tools — Static tool collection. Imported once at startup; passed to create_react_agent.
 
-Usage:
-    from rova_agent.tools import TOOLS
-    agent = Agent(tools=TOOLS, ...)
+To add a new tool:
+1. Implement BaseTool subclass in this package
+2. Append to TOOLS list below
+3. Restart agent
 
-Tool list:
-  Search:
-    search_recruiters         — Tavily LinkedIn-scoped recruiter search
-    fetch_recruiter_profile   — Apify profile scraper (cached 24 h)
+Self-PR loop adds tools by editing this file + the new tool module.
 
-  Drafting (all pass through guardrail before return):
-    draft_connection_note     — ≤280 char connection note via Gemini
-    draft_dm_sequence         — DM for day1/day4/day8/day14 sequence
-    draft_content_post        — LinkedIn post for recruiter visibility
-    generate_post             — Generic social post for any platform + goal type
-
-  Queue:
-    queue_for_approval        — Insert approval_queue row; auto-approve if flagged
-    send_via_linkedin         — Deeplink envelope (cold) or real send (1st-degree)
-
-  Observations:
-    record_outcome            — Write agent_observations row after an action
-
-  Memory:
-    memory_read               — pgvector similarity search over agent_memory_long
-    memory_write              — Insert embedding into agent_memory_long
-
-  Budgets:
-    cost_budget_check         — Compare period spend to tier USD cap
-    rate_limit_check          — Apply platform-safe cadence rules
-
-  Guardrails:
-    guard_output              — Detoxify local default; brief 28 replacement target
+Legacy pre-pivot exports (search_recruiters, draft_connection_note, etc.) are preserved
+below for backward compatibility. F1 ticket will remove those modules separately.
 """
 
-from rova_agent.tools.search import search_recruiters, fetch_recruiter_profile
-from rova_agent.tools.drafting import (
-    draft_connection_note,
-    draft_dm_sequence,
-    draft_content_post,
-)
-from rova_agent.tools.generate_post import generate_post
-from rova_agent.tools.queue import queue_for_approval, send_via_linkedin
-from rova_agent.tools.questions import ask_user
-from rova_agent.tools.observations import record_outcome
-from rova_agent.tools.memory import memory_read, memory_write
-from rova_agent.tools.budgets import cost_budget_check, rate_limit_check
-from rova_agent.tools.guardrails_shim import guard_output
-from rova_agent.tools.media import generate_media_asset, generate_post_visual
+from langchain_core.tools import BaseTool
 
-__all__ = [
-    # Search
-    "search_recruiters",
-    "fetch_recruiter_profile",
-    # Drafting
-    "draft_connection_note",
-    "draft_dm_sequence",
-    "draft_content_post",
-    "generate_post",
-    # Queue
-    "queue_for_approval",
-    "send_via_linkedin",
-    # HITL inbound question (Action Center)
-    "ask_user",
-    # Observations
-    "record_outcome",
-    # Memory
-    "memory_read",
-    "memory_write",
-    # Budgets
-    "cost_budget_check",
-    "rate_limit_check",
-    # Guardrails
-    "guard_output",
-    # Media (T-W5-03b)
-    "generate_media_asset",
-    "generate_post_visual",
-    # Convenience list for Agent(tools=TOOLS)
-    "TOOLS",
+from rova_agent.tools.hitl.ask_user import AskUserTool
+from rova_agent.tools.hitl.record_outcome import RecordOutcomeTool
+from rova_agent.tools.hitl.request_skill import RequestSkillTool
+from rova_agent.tools.git.branch import GitBranchTool
+from rova_agent.tools.git.commit import GitCommitTool
+from rova_agent.tools.git.push import GitPushTool
+from rova_agent.tools.git.pr_create import GhPrCreateTool
+from rova_agent.tools.git.pr_status import GhPrStatusTool
+
+TOOLS: list[BaseTool] = [
+    AskUserTool(),
+    RecordOutcomeTool(),
+    RequestSkillTool(),
+    GitBranchTool(),
+    GitCommitTool(),
+    GitPushTool(),
+    GhPrCreateTool(),
+    GhPrStatusTool(),
 ]
 
-TOOLS = [
-    search_recruiters,
-    fetch_recruiter_profile,
-    draft_connection_note,
-    draft_dm_sequence,
-    draft_content_post,
-    generate_post,
-    queue_for_approval,
-    send_via_linkedin,
-    ask_user,
-    record_outcome,
-    memory_read,
-    memory_write,
-    cost_budget_check,
-    rate_limit_check,
-    guard_output,
-    generate_media_asset,
+
+def get_tools(*, user_id: str | None = None, run_id: str | None = None) -> list[BaseTool]:
+    """Return enabled tools, optionally filtered by per-user toggles in tool_registry table.
+
+    For v1, returns all TOOLS unfiltered. Per-user enable/disable lookup via DB
+    (tool_registry.disabled_at IS NOT NULL) is handled in routes/tools.py for the API,
+    but the agent runtime always gets the full static list.
+    """
+    return list(TOOLS)
+
+
+# ── Legacy pre-pivot exports (do NOT remove until F1 ticket runs) ─────────────
+# These modules predate the pivot and will be deleted in wave F1.
+# If anything in the current codebase imports these symbols, they still work.
+
+try:
+    from rova_agent.tools.search import search_recruiters, fetch_recruiter_profile
+    from rova_agent.tools.drafting import (
+        draft_connection_note,
+        draft_dm_sequence,
+        draft_content_post,
+    )
+    from rova_agent.tools.generate_post import generate_post
+    from rova_agent.tools.queue import queue_for_approval, send_via_linkedin
+    from rova_agent.tools.questions import ask_user
+    from rova_agent.tools.observations import record_outcome
+    from rova_agent.tools.memory import memory_read, memory_write
+    from rova_agent.tools.budgets import cost_budget_check, rate_limit_check
+    from rova_agent.tools.guardrails_shim import guard_output
+    from rova_agent.tools.media import generate_media_asset, generate_post_visual
+
+    _LEGACY_TOOLS = [
+        search_recruiters,
+        fetch_recruiter_profile,
+        draft_connection_note,
+        draft_dm_sequence,
+        draft_content_post,
+        generate_post,
+        queue_for_approval,
+        send_via_linkedin,
+        ask_user,
+        record_outcome,
+        memory_read,
+        memory_write,
+        cost_budget_check,
+        rate_limit_check,
+        guard_output,
+        generate_media_asset,
+    ]
+except ImportError:
+    # F1 has already removed these modules — safe to ignore
+    _LEGACY_TOOLS = []
+
+__all__ = [
+    # New BaseTool exports
+    "AskUserTool",
+    "RecordOutcomeTool",
+    "RequestSkillTool",
+    "GitBranchTool",
+    "GitCommitTool",
+    "GitPushTool",
+    "GhPrCreateTool",
+    "GhPrStatusTool",
+    "TOOLS",
+    "get_tools",
 ]

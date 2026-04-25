@@ -7,22 +7,26 @@ Creates a new git branch via:
 Branch name is validated (no spaces, no '..', no leading '-',
 no protected names, no git-special chars).
 
-ToolResult value shape::
+Returns a dict::
 
     {
         "branch": str,   # the branch name created
         "ref":    str,   # the SHA HEAD now points to on that branch
     }
+
+On failure returns a dict::
+
+    {"error": str}
 """
 
 from __future__ import annotations
 
 import time
-from typing import ClassVar
+from typing import Type
 
+from langchain_core.tools import BaseTool
 from pydantic import BaseModel, Field
 
-from rova_agent.tools.registry.base import ToolBase, ToolResult
 from rova_agent.tools.git._common import (
     detect_repo_root,
     run_git,
@@ -50,62 +54,56 @@ class GitBranchArgs(BaseModel):
     )
 
 
-class GitBranchTool(ToolBase):
-    """Create a new git branch (checkout -B) in the sandboxed workspace."""
+class GitBranchTool(BaseTool):
+    """Create or reset a git branch (checkout -B) in the sandboxed workspace."""
 
-    name: ClassVar[str] = "git_branch"
-    description: ClassVar[str] = (
+    name: str = "git_branch"
+    description: str = (
         "Create or reset a git branch in the sandboxed workspace. "
         "Runs: git fetch && git checkout -B <branch_name> <from_ref>. "
         "Validates branch_name; refuses 'main'/'master'."
     )
-    args_schema: ClassVar[type[BaseModel]] = GitBranchArgs
-    requires_capability: ClassVar[list[str]] = []
-    safe_class: ClassVar[str] = "side_effect"
-    version: ClassVar[str] = "1.0.0"
-    category: ClassVar[str] = "git"
-    sandbox_required: ClassVar[bool] = True
-    auth_keys: ClassVar[list[str]] = []
+    args_schema: Type[BaseModel] = GitBranchArgs
 
-    async def invoke(
+    # Registry metadata (kept for DB sidecar / routes/tools.py)
+    category: str = "git"
+    sandbox_required: bool = True
+
+    def _run(self, *args, **kwargs):
+        raise NotImplementedError("GitBranchTool is async-only; use ainvoke.")
+
+    async def _arun(
         self,
-        args: GitBranchArgs,  # type: ignore[override]
-        *,
-        run_id: str,
-        user_id: str,
-        action_id: str,
-    ) -> ToolResult:
+        branch_name: str,
+        from_ref: str = "main",
+        repo_root: str | None = None,
+        **kwargs,
+    ) -> dict:
         t0 = time.monotonic()
 
         # 1. Validate branch name
-        err = validate_branch_name(args.branch_name)
+        err = validate_branch_name(branch_name)
         if err:
-            return ToolResult(ok=False, error=f"invalid_branch_name: {err}", elapsed_ms=0)
+            return {"error": f"invalid_branch_name: {err}"}
 
         # 2. Resolve repo root
         try:
-            root = detect_repo_root(args.repo_root)
+            root = detect_repo_root(repo_root)
         except RuntimeError as exc:
-            return ToolResult(ok=False, error=f"repo_detection_failed: {exc}", elapsed_ms=0)
+            return {"error": f"repo_detection_failed: {exc}"}
 
         # 3. Fetch to update remote tracking refs (best-effort; fail is non-fatal)
-        rc_fetch, _, stderr_fetch = await run_git(["fetch", "--quiet"], repo_root=root)
-        # We do not abort on fetch failure — the repo may have no remote configured.
-        # Non-zero fetch is only a warning in sandbox usage.
+        await run_git(["fetch", "--quiet"], repo_root=root)
 
         # 4. Create / reset the branch
         rc, stdout, stderr = await run_git(
-            ["checkout", "-B", args.branch_name, args.from_ref],
+            ["checkout", "-B", branch_name, from_ref],
             repo_root=root,
         )
         elapsed_ms = int((time.monotonic() - t0) * 1000)
 
         if rc != 0:
-            return ToolResult(
-                ok=False,
-                error=f"git_checkout_failed (rc={rc}): {stderr.strip()}",
-                elapsed_ms=elapsed_ms,
-            )
+            return {"error": f"git_checkout_failed (rc={rc}): {stderr.strip()}"}
 
         # 5. Read resulting HEAD SHA
         rc_sha, sha_out, sha_err = await run_git(
@@ -114,8 +112,4 @@ class GitBranchTool(ToolBase):
         )
         sha = sha_out.strip() if rc_sha == 0 else "unknown"
 
-        return ToolResult(
-            ok=True,
-            value={"branch": args.branch_name, "ref": sha},
-            elapsed_ms=elapsed_ms,
-        )
+        return {"branch": branch_name, "ref": sha}

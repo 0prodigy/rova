@@ -1,5 +1,5 @@
 """
-tests/tools/test_hitl.py — T-P1v3-B5 E2E test suite for HITL tools.
+tests/tools/test_hitl.py — B5 HITL tools test suite.
 
 Tests:
 1. ask_user: inserts agent_questions row + emits rova/run.question_pending
@@ -11,6 +11,7 @@ Approach:
   - Mock asyncpg pool so no live DB is required.
   - Mock the Inngest client singleton to capture emitted events.
   - For request_skill, perform a byte-for-byte payload assertion.
+  - Tools are invoked via BaseTool.ainvoke({...}) API.
 """
 
 from __future__ import annotations
@@ -18,20 +19,18 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import datetime, timezone
-from unittest.mock import AsyncMock, MagicMock, patch, call
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import inngest
 import pytest
+from langchain_core.tools import BaseTool
 from pydantic import BaseModel
-
-from rova_agent.tools.protocol import ToolResult
 
 
 # ── Fixtures ─────────────────────────────────────────────────────────────────
 
 RUN_ID = str(uuid.uuid4())
 USER_ID = str(uuid.uuid4())
-ACTION_ID = str(uuid.uuid4())
 
 
 def _make_mock_pool(fetchrow_return=None, fetchval_return=0):
@@ -66,7 +65,7 @@ def _make_mock_pool(fetchrow_return=None, fetchval_return=0):
 @pytest.mark.asyncio
 async def test_ask_user_inserts_row_and_emits_event():
     """ask_user inserts an agent_questions row and emits rova/run.question_pending."""
-    from rova_agent.tools.hitl.ask_user import AskUserTool, AskUserArgs
+    from rova_agent.tools.hitl.ask_user import AskUserTool
 
     question_id = str(uuid.uuid4())
     mock_pool, mock_conn = _make_mock_pool(fetchrow_return={"id": question_id})
@@ -75,24 +74,23 @@ async def test_ask_user_inserts_row_and_emits_event():
     mock_inngest_client.send = AsyncMock(return_value=["evt-id"])
 
     tool = AskUserTool()
-    args = AskUserArgs(
-        question="What is your target job title?",
-        run_id=RUN_ID,
-        user_id=USER_ID,
-        options=["Software Engineer", "Staff Engineer"],
-        urgency="normal",
-    )
+    assert isinstance(tool, BaseTool)
 
     with (
         patch("rova_agent.db.get_pool", new=AsyncMock(return_value=mock_pool)),
         patch("rova_agent.inngest_client.get_client", return_value=mock_inngest_client),
     ):
-        result = await tool.invoke(args, run_id=RUN_ID, user_id=USER_ID, action_id=ACTION_ID)
+        result = await tool.ainvoke({
+            "question": "What is your target job title?",
+            "run_id": RUN_ID,
+            "user_id": USER_ID,
+            "options": ["Software Engineer", "Staff Engineer"],
+            "urgency": "normal",
+        })
 
-    assert result.ok is True
-    assert result.value is not None
-    assert "question_id" in result.value
-    assert result.value["status"] == "pending"
+    assert isinstance(result, dict)
+    assert "question_id" in result
+    assert result["status"] == "pending"
 
     # Verify DB insert was called (fetchrow = INSERT ... RETURNING)
     mock_conn.fetchrow.assert_called_once()
@@ -141,7 +139,7 @@ async def test_ask_user_validates_options_length():
 @pytest.mark.asyncio
 async def test_ask_user_inngest_failure_does_not_raise():
     """Inngest emit failure is caught and does not propagate."""
-    from rova_agent.tools.hitl.ask_user import AskUserTool, AskUserArgs
+    from rova_agent.tools.hitl.ask_user import AskUserTool
 
     question_id = str(uuid.uuid4())
     mock_pool, mock_conn = _make_mock_pool(fetchrow_return={"id": question_id})
@@ -150,16 +148,21 @@ async def test_ask_user_inngest_failure_does_not_raise():
     mock_inngest_client.send = AsyncMock(side_effect=RuntimeError("inngest down"))
 
     tool = AskUserTool()
-    args = AskUserArgs(question="Will this work?", run_id=RUN_ID, user_id=USER_ID)
 
     with (
         patch("rova_agent.db.get_pool", new=AsyncMock(return_value=mock_pool)),
         patch("rova_agent.inngest_client.get_client", return_value=mock_inngest_client),
     ):
-        result = await tool.invoke(args, run_id=RUN_ID, user_id=USER_ID, action_id=ACTION_ID)
+        result = await tool.ainvoke({
+            "question": "Will this work?",
+            "run_id": RUN_ID,
+            "user_id": USER_ID,
+        })
 
     # Tool still succeeds even if Inngest emit fails
-    assert result.ok is True
+    assert isinstance(result, dict)
+    assert "question_id" in result
+    assert result["status"] == "pending"
 
 
 # ── 2. record_outcome ─────────────────────────────────────────────────────────
@@ -167,7 +170,7 @@ async def test_ask_user_inngest_failure_does_not_raise():
 @pytest.mark.asyncio
 async def test_record_outcome_inserts_row_and_emits_event():
     """record_outcome inserts agent_observations row and emits rova/run.outcome_recorded."""
-    from rova_agent.tools.hitl.record_outcome import RecordOutcomeTool, RecordOutcomeArgs
+    from rova_agent.tools.hitl.record_outcome import RecordOutcomeTool
 
     mock_pool, mock_conn = _make_mock_pool(fetchval_return=5)  # tick=5
 
@@ -175,25 +178,24 @@ async def test_record_outcome_inserts_row_and_emits_event():
     mock_inngest_client.send = AsyncMock(return_value=["evt-id"])
 
     tool = RecordOutcomeTool()
-    args = RecordOutcomeArgs(
-        run_id=RUN_ID,
-        node="executor",
-        thought="Searched for job listings matching user criteria.",
-        action="Called web_search with query 'Staff Engineer remote 2026'",
-        outcome="Found 12 relevant job postings.",
-        success=True,
-        metadata={"results_count": 12},
-    )
+    assert isinstance(tool, BaseTool)
 
     with (
         patch("rova_agent.db.get_pool", new=AsyncMock(return_value=mock_pool)),
         patch("rova_agent.inngest_client.get_client", return_value=mock_inngest_client),
     ):
-        result = await tool.invoke(args, run_id=RUN_ID, user_id=USER_ID, action_id=ACTION_ID)
+        result = await tool.ainvoke({
+            "run_id": RUN_ID,
+            "node": "executor",
+            "thought": "Searched for job listings matching user criteria.",
+            "action": "Called web_search with query 'Staff Engineer remote 2026'",
+            "outcome": "Found 12 relevant job postings.",
+            "success": True,
+            "metadata": {"results_count": 12},
+        })
 
-    assert result.ok is True
-    assert result.value is not None
-    assert "observation_id" in result.value
+    assert isinstance(result, dict)
+    assert "observation_id" in result
 
     # Verify fetchval (tick derivation) was called
     mock_conn.fetchval.assert_called_once()
@@ -236,7 +238,7 @@ async def test_record_outcome_validates_thought_length():
 @pytest.mark.asyncio
 async def test_record_outcome_stores_correct_jsonb():
     """record_outcome stores action/outcome as JSONB dicts (not raw strings)."""
-    from rova_agent.tools.hitl.record_outcome import RecordOutcomeTool, RecordOutcomeArgs
+    from rova_agent.tools.hitl.record_outcome import RecordOutcomeTool
 
     mock_pool, mock_conn = _make_mock_pool(fetchval_return=0)
 
@@ -244,20 +246,19 @@ async def test_record_outcome_stores_correct_jsonb():
     mock_inngest_client.send = AsyncMock(return_value=["evt-id"])
 
     tool = RecordOutcomeTool()
-    args = RecordOutcomeArgs(
-        run_id=RUN_ID,
-        node="planner",
-        thought="Planned the next 3 steps.",
-        action="Called planner LLM",
-        outcome="Generated 3-step plan",
-        success=True,
-    )
 
     with (
         patch("rova_agent.db.get_pool", new=AsyncMock(return_value=mock_pool)),
         patch("rova_agent.inngest_client.get_client", return_value=mock_inngest_client),
     ):
-        await tool.invoke(args, run_id=RUN_ID, user_id=USER_ID, action_id=ACTION_ID)
+        await tool.ainvoke({
+            "run_id": RUN_ID,
+            "node": "planner",
+            "thought": "Planned the next 3 steps.",
+            "action": "Called planner LLM",
+            "outcome": "Generated 3-step plan",
+            "success": True,
+        })
 
     insert_call_args = mock_conn.execute.call_args[0]
     # args[7] = action (jsonb string), args[8] = outcome (jsonb string)
@@ -284,7 +285,7 @@ async def test_request_skill_inserts_row_and_emits_locked_event():
 
     This is the byte-for-byte contract assertion that D-wave consumers depend on.
     """
-    from rova_agent.tools.hitl.request_skill import RequestSkillTool, RequestSkillArgs
+    from rova_agent.tools.hitl.request_skill import RequestSkillTool
 
     mock_pool, mock_conn = _make_mock_pool()
 
@@ -292,6 +293,8 @@ async def test_request_skill_inserts_row_and_emits_locked_event():
     mock_inngest_client.send = AsyncMock(return_value=["evt-id"])
 
     tool = RequestSkillTool()
+    assert isinstance(tool, BaseTool)
+
     proposed_sig = {
         "name": "send_calendar_invite",
         "args": {
@@ -301,18 +304,17 @@ async def test_request_skill_inserts_row_and_emits_locked_event():
         },
         "returns": {"type": "object", "properties": {"invite_id": {"type": "string"}}},
     }
-    args = RequestSkillArgs(
-        run_id=RUN_ID,
-        user_id=USER_ID,
-        description="Need ability to send Google Calendar invites to interview candidates.",
-        proposed_signature=proposed_sig,
-    )
 
     with (
         patch("rova_agent.db.get_pool", new=AsyncMock(return_value=mock_pool)),
         patch("rova_agent.inngest_client.get_client", return_value=mock_inngest_client),
     ):
-        result = await tool.invoke(args, run_id=RUN_ID, user_id=USER_ID, action_id=ACTION_ID)
+        result = await tool.ainvoke({
+            "run_id": RUN_ID,
+            "user_id": USER_ID,
+            "description": "Need ability to send Google Calendar invites to interview candidates.",
+            "proposed_signature": proposed_sig,
+        })
 
     # Verify DB insert
     mock_conn.execute.assert_called_once()
@@ -320,10 +322,9 @@ async def test_request_skill_inserts_row_and_emits_locked_event():
     assert "skill_requests" in insert_sql
 
     # Verify result shape
-    assert result.ok is True
-    assert result.value is not None
-    assert "skill_request_id" in result.value
-    assert result.value["status"] == "pending"
+    assert isinstance(result, dict)
+    assert "skill_request_id" in result
+    assert result["status"] == "pending"
 
     # ── LOCKED PAYLOAD CONTRACT ASSERTION ────────────────────────────────────
     # The event data must exactly match the B5 contract:
@@ -348,9 +349,9 @@ async def test_request_skill_inserts_row_and_emits_locked_event():
 
     assert data["run_id"] == RUN_ID
     assert data["user_id"] == USER_ID
-    assert data["description"] == args.description
+    assert data["description"] == "Need ability to send Google Calendar invites to interview candidates."
     assert data["proposed_signature"] == proposed_sig
-    assert data["skill_request_id"] == result.value["skill_request_id"]
+    assert data["skill_request_id"] == result["skill_request_id"]
 
     # created_at must be a valid ISO 8601 string
     created_at = data["created_at"]
@@ -361,68 +362,59 @@ async def test_request_skill_inserts_row_and_emits_locked_event():
 
 @pytest.mark.asyncio
 async def test_request_skill_inngest_failure_does_not_raise():
-    """Inngest emit failure is caught and tool still returns ok=True with DB insert."""
-    from rova_agent.tools.hitl.request_skill import RequestSkillTool, RequestSkillArgs
+    """Inngest emit failure is caught and tool still returns ok result with DB insert."""
+    from rova_agent.tools.hitl.request_skill import RequestSkillTool
 
     mock_pool, mock_conn = _make_mock_pool()
     mock_inngest_client = AsyncMock()
     mock_inngest_client.send = AsyncMock(side_effect=ConnectionError("inngest unreachable"))
 
     tool = RequestSkillTool()
-    args = RequestSkillArgs(
-        run_id=RUN_ID,
-        user_id=USER_ID,
-        description="Need PDF parsing tool.",
-        proposed_signature={"name": "parse_pdf", "args": {}, "returns": {}},
-    )
 
     with (
         patch("rova_agent.db.get_pool", new=AsyncMock(return_value=mock_pool)),
         patch("rova_agent.inngest_client.get_client", return_value=mock_inngest_client),
     ):
-        result = await tool.invoke(args, run_id=RUN_ID, user_id=USER_ID, action_id=ACTION_ID)
+        result = await tool.ainvoke({
+            "run_id": RUN_ID,
+            "user_id": USER_ID,
+            "description": "Need PDF parsing tool.",
+            "proposed_signature": {"name": "parse_pdf", "args": {}, "returns": {}},
+        })
 
-    assert result.ok is True
-    assert result.value["status"] == "pending"
-
-
-# ── 4. Registry auto-registration ────────────────────────────────────────────
-
-def test_hitl_tools_auto_register():
-    """Importing rova_agent.tools.hitl registers all three tools in the global registry."""
-    # Reset registry first to ensure clean state
-    from rova_agent.tools.registry.runtime import ToolRegistry
-    import rova_agent.tools.registry.runtime as _rt
-
-    # Save original and create fresh registry
-    original = _rt._registry
-    _rt._registry = ToolRegistry()
-
-    try:
-        # Force re-import to trigger auto-registration
-        import importlib
-        import rova_agent.tools.hitl as hitl_pkg
-        importlib.reload(hitl_pkg)
-
-        registry = _rt.get_registry()
-        tool_names = [t["name"] for t in registry.list()]
-        assert "ask_user" in tool_names
-        assert "record_outcome" in tool_names
-        assert "request_skill" in tool_names
-    finally:
-        # Restore original registry
-        _rt._registry = original
+    assert isinstance(result, dict)
+    assert result["status"] == "pending"
 
 
-def test_hitl_tools_are_hitl_category():
-    """All B5 tools have category='hitl'."""
+# ── 4. BaseTool contract ────────────────────────────────────────────────────────
+
+def test_hitl_tools_are_base_tool_subclasses():
+    """All B5 tools subclass langchain_core BaseTool."""
+    from rova_agent.tools.hitl.ask_user import AskUserTool
+    from rova_agent.tools.hitl.record_outcome import RecordOutcomeTool
+    from rova_agent.tools.hitl.request_skill import RequestSkillTool
+    from langchain_core.tools import BaseTool
+
+    for cls in (AskUserTool, RecordOutcomeTool, RequestSkillTool):
+        instance = cls()
+        assert isinstance(instance, BaseTool), f"{cls.__name__} must be a BaseTool instance"
+        assert instance.name, f"{cls.__name__}.name must be non-empty"
+        assert instance.description, f"{cls.__name__}.description must be non-empty"
+        assert instance.args_schema is not None, f"{cls.__name__}.args_schema must be set"
+
+
+def test_hitl_tools_have_category_metadata():
+    """All B5 tools have category='hitl' as instance attribute."""
     from rova_agent.tools.hitl.ask_user import AskUserTool
     from rova_agent.tools.hitl.record_outcome import RecordOutcomeTool
     from rova_agent.tools.hitl.request_skill import RequestSkillTool
 
     for cls in (AskUserTool, RecordOutcomeTool, RequestSkillTool):
-        assert cls.category == "hitl", f"{cls.__name__} should have category='hitl'"
-        assert cls.sandbox_required is False, (
+        instance = cls()
+        assert getattr(instance, "category", None) == "hitl", (
+            f"{cls.__name__} should have category='hitl'"
+        )
+        assert getattr(instance, "sandbox_required", None) is False, (
             f"{cls.__name__} should not require sandbox"
         )
 

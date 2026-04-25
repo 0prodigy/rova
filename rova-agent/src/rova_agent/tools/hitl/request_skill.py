@@ -29,8 +29,13 @@ Args schema (RequestSkillArgs):
   description:          Natural-language description of the missing capability.
   proposed_signature:   Dict with at minimum {"name": str, "args": {...}, "returns": ...}.
 
-Returns:
-  {skill_request_id: str, status: "pending"}
+Returns a dict::
+
+    {"skill_request_id": str, "status": "pending"}
+
+On failure returns a dict::
+
+    {"error": str}
 """
 
 from __future__ import annotations
@@ -39,12 +44,11 @@ import json
 import time
 import uuid
 from datetime import datetime, timezone
-from typing import Any, ClassVar, Literal
+from typing import Any, Type
 
 import structlog
+from langchain_core.tools import BaseTool
 from pydantic import BaseModel, Field
-
-from rova_agent.tools.registry.base import ToolBase, ToolResult
 
 logger = structlog.get_logger(__name__)
 
@@ -67,7 +71,7 @@ class RequestSkillArgs(BaseModel):
     )
 
 
-class RequestSkillTool(ToolBase):
+class RequestSkillTool(BaseTool):
     """
     Insert a skill_requests row and emit the LOCKED rova/skill.request event.
 
@@ -76,32 +80,34 @@ class RequestSkillTool(ToolBase):
     payload verbatim. Do NOT modify the data shape without planner approval.
     """
 
-    name: ClassVar[str] = "request_skill"
-    description: ClassVar[str] = (
+    name: str = "request_skill"
+    description: str = (
         "Signal a capability gap: insert a skill_requests row and emit "
         "rova/skill.request. D-wave coding agent picks this up to auto-build "
         "the missing tool. Returns {skill_request_id, status: 'pending'}."
     )
-    args_schema: ClassVar[type[BaseModel]] = RequestSkillArgs
-    category: ClassVar[str] = "hitl"
-    safe_class: ClassVar[Literal["read", "write", "side_effect"]] = "side_effect"
-    sandbox_required: ClassVar[bool] = False
-    auth_keys: ClassVar[list[str]] = []
+    args_schema: Type[BaseModel] = RequestSkillArgs
 
-    async def invoke(
+    # Registry metadata (kept for DB sidecar / routes/tools.py)
+    category: str = "hitl"
+    sandbox_required: bool = False
+
+    def _run(self, *args, **kwargs):
+        raise NotImplementedError("RequestSkillTool is async-only; use ainvoke.")
+
+    async def _arun(
         self,
-        args: BaseModel,
-        *,
         run_id: str,
         user_id: str,
-        action_id: str,
-    ) -> ToolResult:
+        description: str,
+        proposed_signature: dict[str, Any],
+        **kwargs,
+    ) -> dict:
         t0 = time.monotonic()
-        assert isinstance(args, RequestSkillArgs)
 
         skill_request_id = str(uuid.uuid4())
         now = datetime.now(timezone.utc)
-        proposed_sig_json = json.dumps(args.proposed_signature)
+        proposed_sig_json = json.dumps(proposed_signature)
 
         from rova_agent.db import get_pool
 
@@ -120,9 +126,9 @@ class RequestSkillTool(ToolBase):
                     ON CONFLICT (id) DO NOTHING
                     """,
                     skill_request_id,
-                    args.run_id,
-                    args.user_id,
-                    args.description,
+                    run_id,
+                    user_id,
+                    description,
                     proposed_sig_json,
                     now,
                 )
@@ -130,26 +136,21 @@ class RequestSkillTool(ToolBase):
         # Emit LOCKED Inngest event (B5 contract — D-wave consumes this verbatim)
         await _emit_skill_request(
             skill_request_id=skill_request_id,
-            run_id=args.run_id,
-            user_id=args.user_id,
-            description=args.description,
-            proposed_signature=args.proposed_signature,
+            run_id=run_id,
+            user_id=user_id,
+            description=description,
+            proposed_signature=proposed_signature,
             created_at=now,
         )
 
         logger.info(
             "request_skill.inserted",
             skill_request_id=skill_request_id,
-            run_id=args.run_id,
-            user_id=args.user_id,
+            run_id=run_id,
+            user_id=user_id,
         )
 
-        elapsed = int((time.monotonic() - t0) * 1000)
-        return ToolResult(
-            ok=True,
-            value={"skill_request_id": skill_request_id, "status": "pending"},
-            elapsed_ms=elapsed,
-        )
+        return {"skill_request_id": skill_request_id, "status": "pending"}
 
 
 async def _emit_skill_request(
