@@ -338,7 +338,7 @@ END $$;
 DO $$
 DECLARE
   col text;
-  new_cols text[] := ARRAY['brand_voice','goal_params','auto_approve','preferred_currency','trial_eligible','zernio_api_key'];
+  new_cols text[] := ARRAY['brand_voice','goal_params','auto_approve','preferred_currency','trial_eligible'];
 BEGIN
   FOREACH col IN ARRAY new_cols LOOP
     PERFORM 1 FROM information_schema.columns
@@ -347,7 +347,7 @@ BEGIN
       RAISE EXCEPTION 'FAIL: profiles.% column missing', col;
     END IF;
   END LOOP;
-  RAISE NOTICE 'PASS: profiles has all 6 new columns';
+  RAISE NOTICE 'PASS: profiles has all 5 new columns (zernio_api_key dropped by migration 024 per ADR-021)';
 END $$;
 
 -- ── 15. social_accounts extensions ───────────────────────────────────────────
