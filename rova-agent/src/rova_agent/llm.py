@@ -9,8 +9,14 @@ Required headers on every call:
   x-rova-user-id   — UUID of the user (for per-user metering + cost cap)
   x-rova-role      — one of: rova-plan | rova-exec | rova-classify
 
-The model name maps to a LiteLLM role group, e.g.:
-  model="rova-exec" → LiteLLM routes to Sonnet → GPT-4.1-mini → Gemini Flash
+The model name maps to a LiteLLM role group. Fallback chain (Wave A1, ADR-024):
+  rova-plan:     Gemini 2.5 Flash → GPT-4o        → Claude Sonnet 4.6
+  rova-exec:     Gemini 2.5 Flash → GPT-4o-mini   → Claude Sonnet 4.6
+  rova-classify: Gemini 2.5 Flash → GPT-4o-mini   → Claude Haiku 4.5
+
+Fallback is handled entirely by the LiteLLM proxy (litellm_settings.fallbacks in
+config.yaml). The client sends model=<role> and LiteLLM routes + falls back
+transparently. The response.model field reflects which actual model served the call.
 """
 
 from __future__ import annotations
@@ -90,9 +96,14 @@ async def llm_chat(
     )
 
     content = response.choices[0].message.content or ""
+    # response.model reflects the actual underlying model used by LiteLLM —
+    # this will differ from `role` when the proxy fell back to a secondary provider.
+    actual_model = response.model or role
     logger.info(
         "llm.chat.completed",
         role=role,
+        actual_model=actual_model,
+        fell_back=(actual_model != role),
         run_id=run_id,
         prompt_tokens=response.usage.prompt_tokens if response.usage else None,
         completion_tokens=response.usage.completion_tokens if response.usage else None,

@@ -1,14 +1,60 @@
 # Rova Platform — Project Progress (2026-04-25)
 
-## Current State: P0 M8 Complete, P1 Ready for Approval
+## Current State: P1 Wave A1 LiteLLM Fallback Complete
 
 ### Phase Completion Status
 
 | Phase | Status | Notes |
 |-------|--------|-------|
 | **P0 (Skeleton)** | ✅ 98% DONE | M1–M8 complete; live E2E blocked on ANTHROPIC_API_KEY (can be run by user) |
-| **P1 (Reference Goal)** | 📋 READY | 18 tickets decomposed; awaiting planner approval |
-| **P2–P6** | 📋 QUEUED | Blocked on P0 closure |
+| **P1 Wave A1** | ✅ DONE | LiteLLM fallback chain configured; verify script written |
+| **P1 (Reference Goal)** | 📋 IN PROGRESS | 18 tickets decomposed; W1 in flight |
+| **P2–P6** | 📋 QUEUED | Blocked on P1 |
+
+---
+
+## Wave A1: LiteLLM Fallback Chain (2026-04-25)
+
+**Status:** COMPLETE
+
+**Ticket:** T-P1-W1-A1
+**Branch:** `feat/T-P1-W1-A1-litellm-fallback-chain`
+
+### What changed
+
+| File | Change |
+|------|--------|
+| `infra/litellm/config.yaml` | Rebuilt model_list with named primary + fallback aliases per role; added `litellm_settings.fallbacks` ordered chains; set 30s timeout, 1 retry per provider |
+| `rova-agent/src/rova_agent/llm.py` | Updated docstring to document fallback chain; added `actual_model` + `fell_back` fields to completion log |
+| `scripts/verify-litellm-fallback.sh` | New verification script (9 checks: 3 roles × 3 providers) |
+| `agent-workspace/04-decisions/024-llm-gateway.md` | Documented fallback chain, provider priority, and verification command |
+
+### Fallback chain
+
+```
+rova-plan:     gemini/gemini-2.5-flash-preview-04-17 → openai/gpt-4o       → anthropic/claude-sonnet-4-6
+rova-exec:     gemini/gemini-2.5-flash-preview-04-17 → openai/gpt-4o-mini  → anthropic/claude-sonnet-4-6
+rova-classify: gemini/gemini-2.5-flash-preview-04-17 → openai/gpt-4o-mini  → anthropic/claude-haiku-4-5
+```
+
+Fallback triggers on: 401 (bad/missing key), 429, 5xx — after 1 retry within the same provider.
+
+### Verification command
+
+```bash
+bash scripts/verify-litellm-fallback.sh
+```
+
+Expected output (with real keys):
+- 9 checks / 0 FAIL / 0 SKIP
+- Each scenario shows actual `response.model` confirming which provider served
+
+Expected output (with placeholder GEMINI_API_KEY as in current .env.local):
+- 6 checks PASS / 0 FAIL / 3 SKIP (Gemini primary SKIPped; OpenAI+Anthropic fallbacks PASS)
+
+### Known issue
+
+`GEMINI_API_KEY=your_gemini_api_key` in `.env.local` is a placeholder. The 3 Gemini-primary checks will SKIP until a real key is provided. See `agent-workspace/02-outputs/T-P1-W1-A1/questions.md`.
 
 ---
 
@@ -258,4 +304,62 @@ Once P0 is signed off:
 ---
 
 **Status:** 🟢 Ready for planner decision on P1. P0 awaits live verification (ANTHROPIC_API_KEY required).
+
+---
+
+## 2026-04-25 — Wave A4 complete: P1 v3 ticket decomposition authored
+
+**Author:** rova-planner (Wave A4)
+
+### What changed
+
+- **Archived** `agent-workspace/01-briefs/P1-tickets.md` → `agent-workspace/archive/P1-tickets-v1-archived-2026-04-25.md` with a header noting the supersession reason (bottom-up infrastructure plan replaced by generic engine + tool-registry + self-PR-loop architecture per `EXECUTION-PLAN-v3.md`).
+- **Authored** `agent-workspace/01-briefs/P1-tickets-v3.md` — 33 detailed implementation tickets across Waves B–G of the v3 plan.
+
+### Ticket count
+
+| Wave | Tickets | Focus |
+|------|---------|-------|
+| B | 7 | Tool registry + standard tools (B1 registry + dispatcher; B2 shell/files; B3 web; B4 memory; B5 HITL/outcome/skill-request; B6 git/gh; B7 security review) |
+| C | 7 | Expert agents wired (C1 state graph + foundation types; C2 planner; C3 researcher; C4 executor; C5 observer+critic; C6 HITL-composer; C7 learner) |
+| D | 5 | Self-PR loop (D1 coder scaffold + Inngest consumer; D2 write+test in sandbox; D3 branch+commit+PR; D4 hot-reload; D5 security review) |
+| E | 4 | Backend E2E (E1 career; E2 social; E3 Tokyo; E4 fix gaps) |
+| F | 7 | Frontend rebuild (F1 strip legacy; F2 career intake; F3 social intake; F4 plan view; F5 cards queue; F6 run detail; F7 library browser) |
+| G | 3 | Final E2E + merge (G1 UI E2E; G2 fresh-clone smoke on supabase-free compose; G3 final security pass) |
+| **Total** | **33** | |
+
+### Foundation contracts locked at top of v3 file
+
+- **F1. `GoalState` TypedDict** (owner C1) — single state shape passed between LangGraph nodes; includes `prereq_spec`, `plan`, `history` of `StepRecord`s, `cards`, `status`, `wait_reason`.
+- **F2. `Tool` + `ToolResult` pydantic models** (owner B1) — every tool subclasses `Tool` with `name`/`description`/`args_schema`/`safe_class` ClassVars and `async invoke()`.
+- **F3. `BaseExpertAgent` ABC** (owner C1) — every expert agent subclasses this with `async run(state) -> state`.
+- **F4. New tool surface isolation** — v3 registry lives at `rova-agent/src/rova_agent/tools/registry/`; legacy modules stay until F1 deletes them.
+- **F5. Locked API surface table** — every UI-consumed endpoint named with producer ticket (E1 produces most; B1 produces `GET /tools`; C7 produces `GET /api/skills`).
+- **F6. DB tables added in P1** — references A3 migration, no redefinition in tickets.
+
+### Key consistency mechanisms
+
+- Every ticket has all required fields: ID, Wave, Owner, Depends-on, Goal, Inputs, Outputs, Shared contracts, Done criteria, Verification command.
+- Every Verification command is a runnable bash one-liner another agent can execute.
+- B5's `request_skill` event payload locked verbatim → D-wave consumes it without re-negotiation.
+- F-wave UI tickets reference F5's API surface table by row, never redeclare endpoints.
+- Per-wave deploy gate aligned with ADR-030: each wave's `run-user-flow.sh` extension specified.
+
+### Open questions flagged (non-blocking)
+
+1. Coder runtime: LangGraph subgraph (default) vs Claude Agent SDK (≤30 min spike allowed in D1).
+2. Memory embedding dim: B4 reads from settings constant; A3 must declare dim.
+3. GitHub token rotation deferred to P2 (single PAT acceptable for sole-operator v1).
+4. Storage backend in `docker-compose-supabase-free.yml` (G2 to confirm or document fallback).
+5. Realtime backend in free mode (G2 to confirm or document polling fallback).
+
+### Files created / modified
+
+- Created: `agent-workspace/01-briefs/P1-tickets-v3.md` (~9.3k words)
+- Created: `agent-workspace/archive/P1-tickets-v1-archived-2026-04-25.md` (moved + headed)
+- Modified: `agent-workspace/PROGRESS.md` (this entry)
+
+### Next planner action
+
+Spawn Wave B implementers in parallel: B1 first (must complete before B2–B6 can start), then B2/B3/B4/B5/B6 in parallel after B1 lands. B7 security review at end of B-wave.
 
