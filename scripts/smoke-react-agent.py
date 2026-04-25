@@ -3,7 +3,7 @@
 scripts/smoke-react-agent.py — Verify TOOLS list integrates with LangGraph.
 
 Per T-P1v3 deliverable 7: confirms the static TOOLS collection is structurally
-valid for LangGraph (ToolNode + bind_tools pathway).
+valid for LangGraph (ToolNode + create_react_agent pathway).
 
 Exit 0 on success, 1 on failure.
 
@@ -14,6 +14,41 @@ Usage:
 from __future__ import annotations
 
 import sys
+from typing import Any, List, Optional, Sequence
+
+
+def _make_fake_model():
+    """
+    Return a minimal fake chat model that supports bind_tools().
+
+    Defined here (not imported from tests/) so the smoke script has no
+    test-infrastructure dependency.
+    """
+    from langchain_core.language_models.chat_models import BaseChatModel
+    from langchain_core.messages import AIMessage, BaseMessage
+    from langchain_core.outputs import ChatGeneration, ChatResult
+
+    class FakeBindToolsModel(BaseChatModel):
+        def _generate(
+            self,
+            messages: List[BaseMessage],
+            stop: Optional[List[str]] = None,
+            run_manager: Any = None,
+            **kwargs: Any,
+        ) -> ChatResult:
+            return ChatResult(
+                generations=[ChatGeneration(message=AIMessage(content="done"))]
+            )
+
+        @property
+        def _llm_type(self) -> str:
+            return "fake-bind-tools"
+
+        def bind_tools(self, tools: Sequence[Any], **kwargs: Any) -> "FakeBindToolsModel":
+            return self
+
+    return FakeBindToolsModel()
+
 
 def main() -> int:
     try:
@@ -57,7 +92,20 @@ def main() -> int:
         print(f"FAIL: ToolNode construction failed: {exc}", file=sys.stderr)
         return 1
 
-    # 4. Verify args_schema on each tool (required for bind_tools in production)
+    # 4. create_react_agent accepts the list (full wiring smoke)
+    try:
+        from langgraph.prebuilt import create_react_agent
+        model = _make_fake_model()
+        graph = create_react_agent(model, TOOLS)
+        if graph is None:
+            print("FAIL: create_react_agent returned None", file=sys.stderr)
+            return 1
+        print("create_react_agent constructed successfully.")
+    except Exception as exc:
+        print(f"FAIL: create_react_agent failed: {exc}", file=sys.stderr)
+        return 1
+
+    # 5. Verify args_schema on each tool (required for bind_tools in production)
     for tool in TOOLS:
         if tool.args_schema is None:
             print(f"FAIL: {tool.name}.args_schema is None", file=sys.stderr)

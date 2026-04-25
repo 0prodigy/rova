@@ -8,6 +8,7 @@ Emits rova/run.outcome_recorded via the inngest_client singleton.
 
 Args schema (RecordOutcomeArgs):
   run_id:    Agent run UUID.
+  user_id:   Rova user UUID (for RLS attribution in agent_observations).
   node:      LangGraph node name (maps to node_id column, ≤200 chars).
   thought:   One-sentence agent thought (≤200 chars, PRINCIPLES.md §6).
   action:    What the agent did (stored in action jsonb as {"summary": ...}).
@@ -43,6 +44,7 @@ class RecordOutcomeArgs(BaseModel):
     """Validated arguments for record_outcome."""
 
     run_id: str = Field(..., description="Agent run UUID.")
+    user_id: str = Field(..., description="Rova user UUID (for RLS attribution in agent_observations).")
     node: str = Field(..., description="LangGraph node name that produced this outcome.")
     thought: str = Field(
         ...,
@@ -93,6 +95,7 @@ class RecordOutcomeTool(BaseTool):
     async def _arun(
         self,
         run_id: str,
+        user_id: str,
         node: str,
         thought: str,
         action: str,
@@ -161,9 +164,7 @@ class RecordOutcomeTool(BaseTool):
                     """,
                     obs_id,
                     run_id,
-                    # user_id not in args schema; use run_id as fallback for the uuid cast
-                    # The caller (LangGraph node) has user_id in graph state — pass via metadata
-                    metadata.get("user_id", "00000000-0000-0000-0000-000000000000"),
+                    user_id,
                     tick_val,
                     node,                               # node_id
                     thought,                            # thought (≤200 chars)

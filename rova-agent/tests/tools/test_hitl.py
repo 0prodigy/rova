@@ -186,6 +186,7 @@ async def test_record_outcome_inserts_row_and_emits_event():
     ):
         result = await tool.ainvoke({
             "run_id": RUN_ID,
+            "user_id": USER_ID,
             "node": "executor",
             "thought": "Searched for job listings matching user criteria.",
             "action": "Called web_search with query 'Staff Engineer remote 2026'",
@@ -227,6 +228,7 @@ async def test_record_outcome_validates_thought_length():
     with pytest.raises(pydantic.ValidationError, match="200 chars"):
         RecordOutcomeArgs(
             run_id=RUN_ID,
+            user_id=USER_ID,
             node="test",
             thought="x" * 201,
             action="did something",
@@ -253,6 +255,7 @@ async def test_record_outcome_stores_correct_jsonb():
     ):
         await tool.ainvoke({
             "run_id": RUN_ID,
+            "user_id": USER_ID,
             "node": "planner",
             "thought": "Planned the next 3 steps.",
             "action": "Called planner LLM",
