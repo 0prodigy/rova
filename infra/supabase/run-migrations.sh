@@ -64,6 +64,10 @@ ALL_MIGRATIONS=(
   "${MIGRATIONS_DIR}/020_approval_queue_optional_run.sql"
   "${MIGRATIONS_DIR}/021_agent_questions.sql"
   "${MIGRATIONS_DIR}/022_media_assets.sql"
+  "${MIGRATIONS_DIR}/023_agent_runs_obs_extension.sql"
+  "${MIGRATIONS_DIR}/024_zernio_rip.sql"
+  "${MIGRATIONS_DIR}/025_langgraph_checkpointer.sql"
+  "${MIGRATIONS_DIR}/026_generic_engine_v2.sql"
 )
 
 # ── Apply migrations ──────────────────────────────────────────────────────────

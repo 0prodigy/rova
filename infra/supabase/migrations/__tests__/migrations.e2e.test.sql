@@ -392,5 +392,168 @@ BEGIN
   RAISE NOTICE 'PASS: platform_type includes % new platforms', array_length(new_platforms, 1);
 END $$;
 
+-- ── 18. Migration 026: new tables exist ──────────────────────────────────────
+\echo 'TEST 18: M026 tables exist (tool_registry, skill_library, cross_user_skills, skill_requests)'
+DO $$
+DECLARE
+  t text;
+  m026_tables text[] := ARRAY['tool_registry','skill_library','cross_user_skills','skill_requests'];
+BEGIN
+  FOREACH t IN ARRAY m026_tables LOOP
+    PERFORM 1 FROM information_schema.tables
+      WHERE table_schema = 'public' AND table_name = t;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'FAIL: M026 table public.% does not exist', t;
+    END IF;
+  END LOOP;
+  RAISE NOTICE 'PASS: all 4 M026 tables exist';
+END $$;
+
+-- ── 19. Migration 026: RLS enabled on all new tables ─────────────────────────
+\echo 'TEST 19: M026 tables have RLS enabled'
+DO $$
+DECLARE
+  t text;
+  rls_on bool;
+  m026_tables text[] := ARRAY['tool_registry','skill_library','cross_user_skills','skill_requests'];
+BEGIN
+  FOREACH t IN ARRAY m026_tables LOOP
+    SELECT relrowsecurity INTO rls_on
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relname = t;
+
+    IF NOT FOUND OR NOT rls_on THEN
+      RAISE EXCEPTION 'FAIL: RLS not enabled on public.%', t;
+    END IF;
+  END LOOP;
+  RAISE NOTICE 'PASS: RLS enabled on all 4 M026 tables';
+END $$;
+
+-- ── 20. Migration 026: HNSW vector indexes on skill tables ───────────────────
+\echo 'TEST 20: M026 HNSW indexes on skill_library + cross_user_skills'
+DO $$
+BEGIN
+  PERFORM 1 FROM pg_indexes
+    WHERE schemaname = 'public' AND tablename = 'skill_library'
+      AND indexname = 'idx_skill_library_hnsw';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'FAIL: HNSW index idx_skill_library_hnsw not found on skill_library';
+  END IF;
+
+  PERFORM 1 FROM pg_indexes
+    WHERE schemaname = 'public' AND tablename = 'cross_user_skills'
+      AND indexname = 'idx_cross_skills_hnsw';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'FAIL: HNSW index idx_cross_skills_hnsw not found on cross_user_skills';
+  END IF;
+
+  RAISE NOTICE 'PASS: HNSW indexes on both skill embedding columns';
+END $$;
+
+-- ── 21. Migration 026: seed data in tool_registry ────────────────────────────
+\echo 'TEST 21: M026 tool_registry seed rows exist (web_search, bash_exec, file_read, ask_user)'
+DO $$
+DECLARE
+  v text;
+  standard_tools text[] := ARRAY['web_search','bash_exec','file_read','ask_user'];
+BEGIN
+  FOREACH v IN ARRAY standard_tools LOOP
+    PERFORM 1 FROM public.tool_registry WHERE name = v;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'FAIL: tool_registry missing seed row for tool %', v;
+    END IF;
+  END LOOP;
+
+  -- All seed rows must be disabled (disabled_at IS NOT NULL) so runtime
+  -- does not attempt to import placeholder implementation paths.
+  PERFORM 1 FROM public.tool_registry
+    WHERE name = ANY(standard_tools) AND disabled_at IS NULL;
+  IF FOUND THEN
+    RAISE EXCEPTION 'FAIL: seed tool_registry rows should have disabled_at set (placeholder implementations)';
+  END IF;
+
+  RAISE NOTICE 'PASS: all 4 standard tools seeded and disabled (placeholder paths)';
+END $$;
+
+-- ── 22. Migration 026: agent_run_status enum has planning + awaiting_hitl ───
+\echo 'TEST 22: M026 agent_run_status has planning + awaiting_hitl values'
+DO $$
+BEGIN
+  PERFORM 1 FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+    WHERE t.typname = 'agent_run_status' AND e.enumlabel = 'planning';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'FAIL: agent_run_status missing value planning';
+  END IF;
+
+  PERFORM 1 FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+    WHERE t.typname = 'agent_run_status' AND e.enumlabel = 'awaiting_hitl';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'FAIL: agent_run_status missing value awaiting_hitl';
+  END IF;
+
+  RAISE NOTICE 'PASS: agent_run_status has planning + awaiting_hitl';
+END $$;
+
+-- ── 23. Migration 026: agent_runs new columns exist ──────────────────────────
+\echo 'TEST 23: M026 agent_runs has product_surface + plan + thread_id columns'
+DO $$
+DECLARE
+  col text;
+  new_cols text[] := ARRAY['product_surface','plan','thread_id'];
+BEGIN
+  FOREACH col IN ARRAY new_cols LOOP
+    PERFORM 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'agent_runs'
+        AND column_name = col;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'FAIL: agent_runs.% column missing (M026)', col;
+    END IF;
+  END LOOP;
+  RAISE NOTICE 'PASS: agent_runs has product_surface + plan + thread_id (M026)';
+END $$;
+
+-- ── 24. Migration 026: langgraph schema tables exist (M025) ──────────────────
+\echo 'TEST 24: M025 langgraph schema tables exist'
+DO $$
+DECLARE
+  t text;
+  lg_tables text[] := ARRAY['checkpoints','checkpoint_blobs','checkpoint_writes','checkpoint_migrations'];
+BEGIN
+  PERFORM 1 FROM information_schema.schemata WHERE schema_name = 'langgraph';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'FAIL: langgraph schema does not exist (M025)';
+  END IF;
+
+  FOREACH t IN ARRAY lg_tables LOOP
+    PERFORM 1 FROM information_schema.tables
+      WHERE table_schema = 'langgraph' AND table_name = t;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'FAIL: langgraph.% does not exist (M025)', t;
+    END IF;
+  END LOOP;
+  RAISE NOTICE 'PASS: langgraph schema + 4 tables exist (M025)';
+END $$;
+
+-- ── 25. Migration 026: tool_registry auth_keys is names-only (COMMENT check) ─
+\echo 'TEST 25: M026 tool_registry web_search has auth_keys set, bash_exec has null auth_keys'
+DO $$
+DECLARE
+  ws_auth_keys text[];
+  bash_auth_keys text[];
+BEGIN
+  SELECT auth_keys INTO ws_auth_keys FROM public.tool_registry WHERE name = 'web_search';
+  IF ws_auth_keys IS NULL OR NOT ('TAVILY_API_KEY' = ANY(ws_auth_keys)) THEN
+    RAISE EXCEPTION 'FAIL: web_search.auth_keys should contain TAVILY_API_KEY, got: %', ws_auth_keys;
+  END IF;
+
+  SELECT auth_keys INTO bash_auth_keys FROM public.tool_registry WHERE name = 'bash_exec';
+  IF bash_auth_keys IS NOT NULL THEN
+    RAISE EXCEPTION 'FAIL: bash_exec.auth_keys should be NULL (no auth), got: %', bash_auth_keys;
+  END IF;
+
+  RAISE NOTICE 'PASS: tool auth_keys correct (web_search has TAVILY_API_KEY; bash_exec is NULL)';
+END $$;
+
 \echo ''
-\echo '=== All 17 migration E2E tests PASSED ==='
+\echo '=== All 25 migration E2E tests PASSED ==='
