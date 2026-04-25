@@ -11,11 +11,19 @@ Every LLM call must be (a) metered (tokens, USD, latency, model) against `usage_
 **LiteLLM Proxy, self-hosted, as the sole outbound LLM egress point.** All Rova agent services and Next.js server routes call `http://litellm:4000` via the OpenAI-compatible endpoint; no service imports a provider SDK directly.
 
 ### Configuration layers
-1. **Model router config** (`litellm-config.yaml`, versioned in repo) — declares model groups by role:
-   - `rova-plan` → Claude Opus 4.6/4.7 primary → GPT-4.1 fallback → Gemini 2.5 Pro fallback
-   - `rova-exec` → Sonnet primary → GPT-4.1-mini fallback → Gemini 2.0 Flash fallback
-   - `rova-classify` → Haiku primary → Gemini 2.0 Flash fallback
+1. **Model router config** (`infra/litellm/config.yaml`, versioned in repo) — declares model groups by role with ordered fallback chains:
+
+   **Fallback chain (Wave A1, 2026-04-25):**
+   - `rova-plan`:     Gemini 2.5 Flash (primary) → GPT-4o → Claude Sonnet 4.6
+   - `rova-exec`:     Gemini 2.5 Flash (primary) → GPT-4o-mini → Claude Sonnet 4.6
+   - `rova-classify`: Gemini 2.5 Flash (primary) → GPT-4o-mini → Claude Haiku 4.5
+
+   Gemini Flash is primary (cheapest, largest context-per-dollar). OpenAI is fallback-1. Anthropic is fallback-2. The core-path invariant holds: the system works with only `ANTHROPIC_API_KEY` set, after Gemini + OpenAI both fail.
+
+   **Architecture:** Each role has a primary alias (`rova-plan`) backed by Gemini only, and two named fallback aliases (`rova-plan-openai`, `rova-plan-anthropic`). `litellm_settings.fallbacks` maps primary → [fallback-1, fallback-2]. Fallback triggers on 401 (auth failure, bad/missing key), 429, or 5xx after `num_retries: 1` within the same provider.
+
    - `rova-content-image` → resolved via ADR-029 provider registry (this gateway does not directly talk to image providers)
+
    Agents request by role (`model: "rova-exec"`), never by concrete model. Swapping providers is config-only.
 2. **Key layer** — LiteLLM team keys per Rova user. `key_source` column on the key metadata distinguishes `platform` vs `byok`. BYOK keys pass through without per-token margin; platform keys apply the configured margin bps.
 3. **Meter layer** — every request emits a Redis Stream event consumed by a Python worker that writes to `usage_events` (model, prompt_tokens, completion_tokens, USD estimate, `key_source`, `run_id`, `user_id`). No call is untracked; the gateway rejects requests without a valid team key.
@@ -47,6 +55,23 @@ Every LLM call must be (a) metered (tokens, USD, latency, model) against `usage_
 ## v1.81+ Breaking Changes
 
 **`/health` requires master-key authentication starting in LiteLLM v1.81.** Unauthenticated probes (container healthchecks, readiness scripts) must use `/health/liveliness` instead; calling bare `/health` without the `Authorization: Bearer <master-key>` header returns HTTP 401. We pin `litellm/litellm:v1.81.12-stable.patch.2` in `docker-compose.yml`; any upgrade must re-verify this endpoint contract. All Rova health probes — `docker-compose.yml` healthcheck and `scripts/run-user-flow.sh` poll loop — are wired to `http://localhost:4000/health/liveliness`.
+
+## Fallback Verification
+
+Run the fallback verification script to confirm all 3 roles route through all 3 providers:
+
+```bash
+bash scripts/verify-litellm-fallback.sh
+```
+
+Pass criteria: 9 checks (3 roles × 3 providers). SKIPs are reported for placeholder/missing keys; only FAILs cause exit 1.
+
+The script works by:
+1. Starting LiteLLM with all real keys → verifying each role returns a Gemini model
+2. Restarting with `GEMINI_API_KEY=invalid` → verifying each role falls back to OpenAI
+3. Restarting with both `GEMINI_API_KEY=invalid` and `OPENAI_API_KEY=invalid` → verifying Anthropic is used
+
+Model routing is verified via `response.model` in the chat completion response (LiteLLM sets this to the actual upstream model used, not the alias).
 
 ## References
 - `agent-workspace/05-research/control-data-plane-and-billing.md`

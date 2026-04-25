@@ -2,25 +2,35 @@
 # Self-hosted LLM gateway with role-based routing + Langfuse callback.
 #
 # Three roles:
-#   rova-plan     → Planning/reasoning (Opus/GPT-4.1/Gemini 2.5 Pro)
-#   rova-exec     → Execution/generation (Sonnet/GPT-4.1-mini/Gemini Flash)
-#   rova-classify → Classification/safety (Haiku/Gemini Flash)
+#   rova-plan     → Planning/reasoning (Gemini Flash → GPT-4o → Claude Sonnet)
+#   rova-exec     → Execution/generation (Gemini Flash → GPT-4o-mini → Claude Sonnet)
+#   rova-classify → Classification/safety (Gemini Flash → GPT-4o-mini → Claude Haiku)
 #
 # Key principle (ADR-024, core-path invariant):
 #   Env-var expansion: if only ANTHROPIC_API_KEY is set, Anthropic models
-#   are used and other providers are skipped via router fallback on 401/5xx.
+#   are used after Gemini + OpenAI both fail (401 or 5xx triggers fallback).
 #   Do NOT hard-fail when a provider key is absent.
+#
+# Fallback architecture (Wave A1):
+#   Each role has a primary alias (Gemini) and two named fallback aliases.
+#   litellm_settings.fallbacks maps the role name to its ordered fallback list.
+#   Fallback triggers on any 4xx/5xx from the current provider (after num_retries).
 #
 # Header enforcement: every request must include
 #   x-rova-run-id, x-rova-user-id, x-rova-role
 #   Missing → 400. Unknown role → 400.
+# Implemented as LiteLLM custom pre_call_hook — see ADR-024.
+# Note: LiteLLM v1.81.x does not support inline hook YAML; wired via env LITELLM_CUSTOM_MIDDLEWARE
+# For P0, validation is in the rova-agent client wrapper (app/src/lib/litellm.ts +
+# rova-agent/src/rova_agent/llm.py) which adds/validates headers before calling.
 # ─────────────────────────────────────────────────────────────────────────────
 
 general_settings:
-  master_key: ${LITELLM_MASTER_KEY}
-  # T-P0 smoke scope: no DB-backed model store. Config-file-only routing.
-  # To enable admin UI + dynamic model management, set store_model_in_db: true
-  # AND provide a valid DATABASE_URL to the litellm service.
+  # os.environ/ prefix is required for LiteLLM v1.81 YAML env-var substitution.
+  # ${VAR} shell-style does NOT work for general_settings fields — it is stored literally.
+  master_key: os.environ/LITELLM_MASTER_KEY
+  # Config-file-only routing — no DB-backed model store.
+  # Set store_model_in_db: true + DATABASE_URL to enable admin UI model management.
   store_model_in_db: false
 
 litellm_settings:
@@ -31,87 +41,120 @@ litellm_settings:
   langfuse_public_key: ${LANGFUSE_PUBLIC_KEY:-pk-lf-local-dev}
   langfuse_secret_key: ${LANGFUSE_SECRET_KEY:-sk-lf-local-dev}
 
-  # Drop provider keys that are not set (prevents 401 splash at startup)
+  # Drop unsupported parameters for providers that don't accept them.
+  # Note: this drops *parameters*, not providers — a missing API key is a
+  # 401/auth error which triggers the fallback chain below.
   drop_params: true
 
-  # Retry budget per request (not infinite — bounded per PRINCIPLES.md)
-  num_retries: 2
-  request_timeout: 120
+  # Retry budget per request *within the same provider* before falling back.
+  # 1 retry = one extra attempt on the same model before switching providers.
+  num_retries: 1
+  # 30s timeout per provider call (ADR-024, Wave A1 requirement)
+  request_timeout: 30
+
+  # ── Fallback chains per role ────────────────────────────────────────────────
+  # Syntax: {"primary-alias": ["fallback-1-alias", "fallback-2-alias"]}
+  # Triggered on: 429, 5xx, auth failure (401), or timeout after num_retries.
+  # Order is strict: LiteLLM attempts each in list order.
+  fallbacks:
+    - rova-plan: ["rova-plan-openai", "rova-plan-anthropic"]
+    - rova-exec: ["rova-exec-openai", "rova-exec-anthropic"]
+    - rova-classify: ["rova-classify-openai", "rova-classify-anthropic"]
 
 router_settings:
-  routing_strategy: least-busy
-  num_retries: 2
-  retry_after: 5
-  # Cooldown a model when it returns 429 / 5xx
-  cooldown_time: 60
-  allowed_fails: 3
+  # Simple routing — each primary alias has one provider, so no load-balancing needed.
+  # Fallback is handled by litellm_settings.fallbacks above.
+  routing_strategy: simple-shuffle
+  num_retries: 1
+  retry_after: 2
+  # Cooldown a model deployment when it returns 429 / 5xx (seconds)
+  cooldown_time: 30
+  allowed_fails: 2
 
 # ── Model groups by role ──────────────────────────────────────────────────────
+# Naming convention:
+#   <role>             → primary (Gemini Flash) — used directly by rova-agent
+#   <role>-openai      → fallback-1 (OpenAI)    — used by litellm_settings.fallbacks
+#   <role>-anthropic   → fallback-2 (Anthropic) — used by litellm_settings.fallbacks
+#
+# Gemini model string: gemini/gemini-2.5-flash-preview-04-17
+#   Using the versioned preview string for v1.81 compatibility.
+#   "gemini/gemini-2.5-flash" (without date suffix) resolves in newer LiteLLM but
+#   is not in v1.81.12's bundled price table — use versioned string to be safe.
+# ─────────────────────────────────────────────────────────────────────────────
 model_list:
 
   # ── rova-plan: Planning + reasoning ─────────────────────────────────────────
+  # Primary: Gemini 2.5 Flash (largest context, cheapest)
   - model_name: rova-plan
     litellm_params:
-      model: anthropic/claude-opus-4-5
-      api_key: ${ANTHROPIC_API_KEY:-}
-    model_info:
-      description: "Rova planning role — Claude Opus primary"
-
-  - model_name: rova-plan
-    litellm_params:
-      model: openai/gpt-4.1
-      api_key: ${OPENAI_API_KEY:-}
-    model_info:
-      description: "Rova planning role — GPT-4.1 fallback"
-
-  - model_name: rova-plan
-    litellm_params:
-      model: gemini/gemini-2.5-pro-latest
+      model: gemini/gemini-2.5-flash-preview-04-17
       api_key: ${GEMINI_API_KEY:-}
     model_info:
-      description: "Rova planning role — Gemini 2.5 Pro fallback"
+      description: "rova-plan primary — Gemini 2.5 Flash"
+
+  # Fallback-1: GPT-4o (OpenAI, large context)
+  - model_name: rova-plan-openai
+    litellm_params:
+      model: openai/gpt-4o
+      api_key: ${OPENAI_API_KEY:-}
+    model_info:
+      description: "rova-plan fallback-1 — GPT-4o"
+
+  # Fallback-2: Claude Sonnet 4.6 (Anthropic)
+  - model_name: rova-plan-anthropic
+    litellm_params:
+      model: anthropic/claude-sonnet-4-6
+      api_key: ${ANTHROPIC_API_KEY:-}
+    model_info:
+      description: "rova-plan fallback-2 — Claude Sonnet 4.6"
 
   # ── rova-exec: Execution + generation ────────────────────────────────────────
+  # Primary: Gemini 2.5 Flash (balanced quality/cost)
   - model_name: rova-exec
     litellm_params:
-      model: anthropic/claude-sonnet-4-5
-      api_key: ${ANTHROPIC_API_KEY:-}
-    model_info:
-      description: "Rova exec role — Claude Sonnet primary"
-
-  - model_name: rova-exec
-    litellm_params:
-      model: openai/gpt-4.1-mini
-      api_key: ${OPENAI_API_KEY:-}
-    model_info:
-      description: "Rova exec role — GPT-4.1-mini fallback"
-
-  - model_name: rova-exec
-    litellm_params:
-      model: gemini/gemini-2.0-flash
+      model: gemini/gemini-2.5-flash-preview-04-17
       api_key: ${GEMINI_API_KEY:-}
     model_info:
-      description: "Rova exec role — Gemini 2.0 Flash fallback"
+      description: "rova-exec primary — Gemini 2.5 Flash"
+
+  # Fallback-1: GPT-4o-mini (OpenAI, cost-efficient)
+  - model_name: rova-exec-openai
+    litellm_params:
+      model: openai/gpt-4o-mini
+      api_key: ${OPENAI_API_KEY:-}
+    model_info:
+      description: "rova-exec fallback-1 — GPT-4o-mini"
+
+  # Fallback-2: Claude Sonnet 4.6 (Anthropic)
+  - model_name: rova-exec-anthropic
+    litellm_params:
+      model: anthropic/claude-sonnet-4-6
+      api_key: ${ANTHROPIC_API_KEY:-}
+    model_info:
+      description: "rova-exec fallback-2 — Claude Sonnet 4.6"
 
   # ── rova-classify: Classification + safety ────────────────────────────────
+  # Primary: Gemini 2.5 Flash (cheapest for high-volume classification)
   - model_name: rova-classify
+    litellm_params:
+      model: gemini/gemini-2.5-flash-preview-04-17
+      api_key: ${GEMINI_API_KEY:-}
+    model_info:
+      description: "rova-classify primary — Gemini 2.5 Flash"
+
+  # Fallback-1: GPT-4o-mini (OpenAI, cheapest OpenAI option)
+  - model_name: rova-classify-openai
+    litellm_params:
+      model: openai/gpt-4o-mini
+      api_key: ${OPENAI_API_KEY:-}
+    model_info:
+      description: "rova-classify fallback-1 — GPT-4o-mini"
+
+  # Fallback-2: Claude Haiku 4.5 (Anthropic, cheapest Anthropic option)
+  - model_name: rova-classify-anthropic
     litellm_params:
       model: anthropic/claude-haiku-4-5
       api_key: ${ANTHROPIC_API_KEY:-}
     model_info:
-      description: "Rova classify role — Claude Haiku primary"
-
-  - model_name: rova-classify
-    litellm_params:
-      model: gemini/gemini-2.0-flash
-      api_key: ${GEMINI_API_KEY:-}
-    model_info:
-      description: "Rova classify role — Gemini 2.0 Flash fallback"
-
-# ── Header validation middleware ───────────────────────────────────────────────
-# Enforces: x-rova-run-id, x-rova-user-id, x-rova-role must be present
-# Returns 400 for missing headers, 400 for unknown role names.
-# Implemented as LiteLLM custom pre_call_hook — see ADR-024.
-# Note: LiteLLM v1.81.x does not support inline hook YAML; wired via env LITELLM_CUSTOM_MIDDLEWARE
-# For P0, validation is in the rova-agent client wrapper (app/src/lib/litellm.ts +
-# rova-agent/src/rova_agent/llm.py) which adds/validates headers before calling.
+      description: "rova-classify fallback-2 — Claude Haiku 4.5"
