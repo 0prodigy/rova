@@ -1,6 +1,6 @@
 # Rova Platform — Project Progress (2026-04-25)
 
-## Current State: P1 Wave A complete (A1 fallback + A2 supabase-free + A3 migration + A4 ticket plan); B1 (tool registry) merged
+## Current State: P1 Wave A complete; B1+B2+B3 merged; B4 (memory+skill tools) complete on feat/T-P1v3-B4-memory-tools
 
 ### Phase Completion Status
 
@@ -12,7 +12,10 @@
 | **P1 Wave A3** | ✅ DONE | Migration 026 — tool_registry, skill_library, cross_user_skills, goal_runs_v2 |
 | **P1 Wave A4** | ✅ DONE | P1-tickets-v3.md — 33 tickets across waves B–G |
 | **P1 Wave B1** | ✅ DONE | Tool registry runtime + LangChain adapter, 16/16 tests pass |
-| **P1 (Generic Engine)** | 📋 IN PROGRESS | Wave B in progress |
+| **P1 Wave B2** | ✅ DONE | Shell + file tools (BashExecTool, FileEditTool, FileManagementToolkit) |
+| **P1 Wave B3** | ✅ DONE | Web tools (DDG search, HTTP fetch, 7 Playwright browse tools) |
+| **P1 Wave B4** | ✅ DONE | Memory + skill tools (MemorySearch/Write, SkillRecall/Promote). TOOLS=27. |
+| **P1 (Generic Engine)** | 📋 IN PROGRESS | Wave B: B5+B6 remaining |
 | **P2–P6** | 📋 QUEUED | Blocked on P1 |
 
 ---
