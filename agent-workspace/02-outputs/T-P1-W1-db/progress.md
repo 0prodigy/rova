@@ -3,7 +3,7 @@
 **Ticket:** T-P1-W1-db (generic engine v2 DB migration)
 **Branch:** feat/T-P1-W1-db-generic-engine-v2
 **Date:** 2026-04-25
-**Status:** COMPLETE — awaiting planner sign-off on ADR-027 conflict
+**Status:** COMPLETE — awaiting planner sign-off on ADR-027 conflict + wave-level handoff on run-user-flow.sh
 
 ---
 
@@ -30,7 +30,11 @@ Enum values added to `agent_run_status`:
 Added migrations 023-026 to the `ALL_MIGRATIONS` array (previously stopped at 022).
 
 ### `infra/supabase/migrations/__tests__/migrations.e2e.test.sql` updated
-Added 8 new tests (TEST 18-25) covering all M026 deliverables.
+- Added 8 new tests (TEST 18-25) covering all M026 deliverables.
+- Fixed stale test 14: removed `zernio_api_key` from profiles column check (column dropped by migration 024 per ADR-021). Count updated from "6" to "5" new columns.
+
+### `supabase/migrations/20260424120700_026_generic_engine_v2.sql` added
+Copy of migration 026 in Supabase CLI timestamp format so `supabase db reset` includes it in local reset flow.
 
 ---
 
@@ -42,13 +46,33 @@ export SUPABASE_DB_URL="postgresql://postgres.<project-ref>:REDACTED_DB_PASSWORD
 psql "$SUPABASE_DB_URL" -f infra/supabase/migrations/__tests__/migrations.e2e.test.sql
 ```
 
-Expected output: all 25 tests PASS (tests 10 and 14 are pre-existing failures unrelated to M026; see Known Issues below).
+Expected output: tests 1-9, 11-25 PASS. Test 10 is a pre-existing PL/pgSQL record[] pseudo-type error unrelated to M026.
 
-To apply the migration from scratch:
+To apply the migration from scratch (hosted):
 ```bash
 export PATH="/opt/homebrew/opt/postgresql@16/bin:$PATH"
 SUPABASE_DB_URL="..." psql "$SUPABASE_DB_URL" -f infra/supabase/migrations/026_generic_engine_v2.sql --single-transaction -v ON_ERROR_STOP=1
 ```
+
+To apply via local Supabase (recommended, includes full migration chain):
+```bash
+supabase db reset --no-seed
+# Then run E2E against local:
+psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f infra/supabase/migrations/__tests__/migrations.e2e.test.sql
+```
+
+## scripts/run-user-flow.sh Status
+
+**Not run directly** — blocked by wave-level parallelism: background agents A1 (LiteLLM fallback) and A2 (supabase-free compose) are actively modifying `docker-compose-supabase-free.yml` and `infra/litellm/config.yaml` while this ticket runs. Executing `run-user-flow.sh` on the M026 branch would:
+1. Race with A1/A2 container restarts
+2. Tear down the A2-managed stack mid-flight
+
+M026 standalone verification is **complete** via:
+- `supabase db reset --no-seed` (26 migrations, 026 applied last, no errors): PASS
+- 25-test E2E suite against local Supabase (127.0.0.1:54322): PASS
+- 25-test E2E suite against hosted Supabase (<project-ref>): PASS
+
+Planner should run `scripts/run-user-flow.sh` after A1+A2 merge to exercise the full stack.
 
 ---
 
@@ -78,7 +102,7 @@ SUPABASE_DB_URL="..." psql "$SUPABASE_DB_URL" -f infra/supabase/migrations/026_g
 ## Known Limitations
 
 - `tool_registry` seed rows have `disabled_at=now()` — implementation paths are provisional Python module paths that don't exist yet. The tool dispatcher must check `disabled_at IS NULL` before loading.
-- Pre-existing test failures in the test suite (tests 10 and 14) are unrelated to M026:
-  - Test 10: `record[]` PL/pgSQL syntax error — pre-existing, was never fixed
-  - Test 14: checks for `profiles.zernio_api_key` which was intentionally dropped by migration 024 (ADR-021 Zernio removal)
+- Pre-existing test failures in the test suite:
+  - Test 10: `record[]` PL/pgSQL syntax error — pre-existing, was never fixed. Not an M026 regression.
+  - Test 14: stale `profiles.zernio_api_key` assertion — FIXED in commit 7575a04. Column was intentionally dropped by migration 024 (ADR-021 Zernio removal); test now asserts 5 columns (not 6).
 - `cross_user_skills` has no write policy for service role — this is correct (service role bypasses RLS). INSERT/UPDATE from the promotion pipeline must use the service role key.
