@@ -30,15 +30,31 @@ if [ ${#files[@]} -eq 0 ]; then
   exit 0
 fi
 
+CONTINUE_ON_ERROR="${CONTINUE_ON_ERROR:-0}"
+
 echo "Applying ${#files[@]} migrations to $DATABASE_URL"
+fail_count=0
+fail_files=()
 for f in "${files[@]}"; do
   printf '  -> %s ... ' "$(basename "$f")"
-  if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -q -f "$f" >/dev/null; then
+  if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -q -f "$f" >/dev/null 2>/tmp/migrate.err; then
     echo ok
   else
-    echo "FAIL"
-    exit 1
+    if [ "$CONTINUE_ON_ERROR" = "1" ]; then
+      echo "WARN ($(head -1 /tmp/migrate.err))"
+      fail_count=$((fail_count+1))
+      fail_files+=("$(basename "$f")")
+    else
+      echo "FAIL"
+      cat /tmp/migrate.err
+      exit 1
+    fi
   fi
 done
 
+if [ "$fail_count" -gt 0 ]; then
+  echo "Done with $fail_count warning(s):"
+  for f in "${fail_files[@]}"; do echo "    $f"; done
+  exit 0
+fi
 echo "All migrations applied."
