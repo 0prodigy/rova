@@ -187,6 +187,13 @@ log "Step 11a: Smoke-testing static TOOLS collection (T-P1v3) ..."
 )
 ok "TOOLS smoke passed"
 
+# ── 11b. Smoke: B3 web tools (search + fetch + browse) ──────────────────────
+# Added by T-P1v3-B3-web-rewrite per ADR-030 / Hard Rule 10.
+# OFFLINE=1 skips live network calls (useful in CI without internet).
+log "Step 11b: Smoke-testing B3 web tools (T-P1v3-B3) ..."
+bash "${ROOT}/scripts/smoke-b3-tools.sh"
+ok "B3 web tools smoke passed"
+
 # ── 12. Run npm build in app/ ─────────────────────────────────────────────────
 log "Step 12: Running npm run build in app/ ..."
 (
