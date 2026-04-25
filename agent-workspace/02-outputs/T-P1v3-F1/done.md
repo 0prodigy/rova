@@ -44,3 +44,4 @@
 - `npm run build`: EXIT 0
 - `npm run lint`: 19 errors (pre-existing, reduced from 21), 13 warnings
 - `uv run pytest tests/tools/ -q`: 68 passed, 0 failed
+- `uv run pytest tests/ -q`: 83 passed, 1 failed (pre-existing: `test_health_endpoint` in `test_smoke_goal.py` fails with `ValidationError: INNGEST_SIGNING_KEY must be a 64-character hex string` — infrastructure config issue unrelated to tool deletions; confirmed present on main before this branch)
