@@ -1,3 +1,7 @@
+# [ARCHIVED 2026-04-25] P1 Tickets v1 — "Get Me N Interview Calls" Reference Goal
+
+> **ARCHIVED.** Superseded by `agent-workspace/01-briefs/P1-tickets-v3.md` (2026-04-25). This bottom-up infrastructure plan (scrapers, browser-submit, IMAP polling) was replaced by a generic engine + tool-registry + self-PR-loop architecture per `agent-workspace/EXECUTION-PLAN-v3.md`. Kept for historical reference only — do not act on these tickets.
+
 # P1 Tickets — "Get Me N Interview Calls" Reference Goal
 
 **Phase:** P1 (depends on P0 closure)  
