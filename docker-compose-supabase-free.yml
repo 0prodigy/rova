@@ -384,7 +384,8 @@ services:
     networks:
       - rova-net
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8000/health || exit 1"]
+      # rova-agent image has no wget/curl -- use python3 health probe.
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\" 2>/dev/null || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -420,7 +421,8 @@ services:
     networks:
       - rova-net
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || exit 1"]
+      # Use 0.0.0.0 not localhost -- alpine/musl libc may not resolve localhost to 127.0.0.1.
+      test: ["CMD-SHELL", "wget -qO- http://0.0.0.0:3000/api/health || exit 1"]
       interval: 15s
       timeout: 10s
       retries: 5
