@@ -23,6 +23,9 @@ from rova_agent.tools.git.push import GitPushTool
 from rova_agent.tools.git.pr_create import GhPrCreateTool
 from rova_agent.tools.git.pr_status import GhPrStatusTool
 
+# B3: Web search, fetch, and browse tools
+from rova_agent.tools.web import get_web_tools
+
 TOOLS: list[BaseTool] = [
     AskUserTool(),
     RecordOutcomeTool(),
@@ -32,6 +35,8 @@ TOOLS: list[BaseTool] = [
     GitPushTool(),
     GhPrCreateTool(),
     GhPrStatusTool(),
+    # B3: web tools (search + fetch + 7 playwright browse tools)
+    *get_web_tools(),
 ]
 
 
@@ -97,6 +102,8 @@ __all__ = [
     "GitPushTool",
     "GhPrCreateTool",
     "GhPrStatusTool",
+    # B3
+    "get_web_tools",
     "TOOLS",
     "get_tools",
 ]

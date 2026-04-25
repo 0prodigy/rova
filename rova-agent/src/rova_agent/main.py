@@ -97,6 +97,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     yield  # ──── application runs ────
 
+    # B3: Close Playwright browser singleton (no-op if never initialised)
+    from rova_agent.tools.web.browser_singleton import close_browser
+    await close_browser()
+
     await close_pool()
     logger.info("rova_agent.shutdown")
 
