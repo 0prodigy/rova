@@ -364,7 +364,10 @@ services:
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-local-dev}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       INNGEST_BASE_URL: http://inngest-dev:8288
-      INNGEST_SIGNING_KEY: ${INNGEST_SIGNING_KEY:-signkey-test-0000000000000000000000000000000000000000000000000000000000000000}
+      # M8-f: rova-agent validator requires a 64-char hex string. The .env.local
+      # INNGEST_SIGNING_KEY starts with "signkey-test-" which fails hex validation.
+      # INNGEST_SIGNING_KEY_HEX allows users to provide a plain hex value.
+      INNGEST_SIGNING_KEY: ${INNGEST_SIGNING_KEY_HEX:-0000000000000000000000000000000000000000000000000000000000000000}
       INNGEST_EVENT_KEY: ${INNGEST_EVENT_KEY:-local-event-key}
       INNGEST_DEV: "1"
       LOG_LEVEL: ${LOG_LEVEL:-INFO}

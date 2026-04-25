@@ -14,7 +14,7 @@
 #
 # DATABASE_URL format (Supabase Transaction Pooler):
 #   postgresql://postgres.<project-ref>:<db-password>@aws-0-<region>.pooler.supabase.com:6543/postgres
-#   Find it in: Supabase dashboard → Settings → Database → Connection string → Transaction pooler
+#   Find it in: Supabase dashboard -> Settings -> Database -> Connection string -> Transaction pooler
 #
 # This file is governed by ADR-032. Do not add local Supabase containers here.
 # ──────────────────────────────────────────────────────────────────────────────
@@ -39,7 +39,6 @@ fi
 # ── 2. Validate required env vars ────────────────────────────────────────────
 log "Validating required env vars in .env.local ..."
 
-# Source .env.local to check variables (use grep-based approach, not source, for safety)
 check_var() {
   local var="$1"
   local description="$2"
@@ -56,15 +55,15 @@ check_var "NEXT_PUBLIC_SUPABASE_URL" \
   "Your hosted Supabase project URL. Example: https://<ref>.supabase.co"
 
 check_var "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY" \
-  "Your Supabase publishable (anon) key. Find it in: Supabase dashboard → Settings → API."
+  "Your Supabase publishable (anon) key. Find it in: Supabase dashboard -> Settings -> API."
 
 check_var "SUPABASE_SERVICE_ROLE_KEY" \
-  "Your Supabase service role key. Find it in: Supabase dashboard → Settings → API."
+  "Your Supabase service role key. Find it in: Supabase dashboard -> Settings -> API."
 
 check_var "DATABASE_URL" \
   "Supabase Transaction Pooler connection string.
   Format: postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres
-  Find it in: Supabase dashboard → Settings → Database → Connection string → Transaction pooler"
+  Find it in: Supabase dashboard -> Settings -> Database -> Connection string -> Transaction pooler"
 
 # ── 3. Pull latest images / build local images ────────────────────────────────
 log "Pulling pre-built images (may take a moment on first run) ..."
@@ -89,41 +88,50 @@ docker compose \
   --env-file "${ENV_FILE}" \
   up --remove-orphans -d
 
-# ── 5. Wait for healthchecks (poll Docker health status) ─────────────────────
+# ── 5. Wait for healthchecks via docker compose ps ───────────────────────────
+# Uses `docker compose ps` to query by SERVICE name — avoids container_name
+# assumptions and works regardless of how Docker names the containers.
 log "Waiting for services to become healthy (timeout: ${TIMEOUT_MINUTES}m) ..."
 
 DEADLINE=$(( $(date +%s) + TIMEOUT_MINUTES * 60 ))
 
-wait_for_service() {
+# Get health status for a service by name using docker compose ps
+get_health() {
   local service="$1"
-  local compose_project="rova-supabase-free"
+  docker compose \
+    -f "${COMPOSE_FILE}" \
+    --project-directory "${REPO_ROOT}" \
+    --env-file "${ENV_FILE}" \
+    ps --format "{{.Service}}\t{{.Health}}" 2>/dev/null \
+    | awk -v svc="${service}" '$1 == svc {print $2; found=1} END {if (!found) print ""}'
+}
+
+get_status() {
+  local service="$1"
+  docker compose \
+    -f "${COMPOSE_FILE}" \
+    --project-directory "${REPO_ROOT}" \
+    --env-file "${ENV_FILE}" \
+    ps --format "{{.Service}}\t{{.Status}}" 2>/dev/null \
+    | awk -v svc="${service}" '$1 == svc {print $2; found=1} END {if (!found) print ""}'
+}
+
+wait_healthy() {
+  local service="$1"
   log "  Waiting for ${service} ..."
   while true; do
-    # Query Docker for the health status of the container
-    HEALTH=$(docker inspect \
-      --format='{{.State.Health.Status}}' \
-      "${compose_project}-${service}-1" 2>/dev/null || echo "not_found")
+    HEALTH=$(get_health "${service}")
 
     case "${HEALTH}" in
       healthy)
         ok "  ${service} is healthy"
         return 0
         ;;
-      not_found)
-        # Container not started yet — wait
-        ;;
       unhealthy)
         log "  WARNING: ${service} is unhealthy (may recover — continuing to wait)"
         ;;
-      none|"")
-        # Container has no healthcheck configured (playwright-worker, otel-collector)
-        RUNNING=$(docker inspect \
-          --format='{{.State.Status}}' \
-          "${compose_project}-${service}-1" 2>/dev/null || echo "not_found")
-        if [[ "${RUNNING}" == "running" ]]; then
-          ok "  ${service} is running (no healthcheck)"
-          return 0
-        fi
+      starting|"")
+        # Still starting or not visible yet
         ;;
     esac
 
@@ -136,14 +144,33 @@ wait_for_service() {
   done
 }
 
-# Services with healthchecks (wait for healthy)
+wait_running() {
+  local service="$1"
+  log "  Waiting for ${service} to start ..."
+  while true; do
+    STATUS=$(get_status "${service}")
+    if echo "${STATUS}" | grep -qiE "running|Up"; then
+      ok "  ${service} is running"
+      return 0
+    fi
+
+    if (( $(date +%s) >= DEADLINE )); then
+      fail "${service} did not start within ${TIMEOUT_MINUTES} minutes.
+  Run: docker compose -f docker-compose-supabase-free.yml logs ${service}"
+    fi
+
+    sleep "${POLL_INTERVAL}"
+  done
+}
+
+# Services expected to reach "healthy" state
 for svc in redis inngest-dev litellm langfuse-postgres langfuse-clickhouse langfuse-web langfuse-worker envoy-egress rova-agent rova-web; do
-  wait_for_service "${svc}"
+  wait_healthy "${svc}"
 done
 
-# Services that run but have no standard healthcheck (just check running)
+# Services that run but may show no healthcheck (just check running)
 for svc in langfuse-minio otel-collector playwright-worker; do
-  wait_for_service "${svc}"
+  wait_running "${svc}"
 done
 
 # ── 6. Report service status ──────────────────────────────────────────────────
