@@ -46,6 +46,9 @@ from rova_agent.tools.registry.greenhouse_search import Tool as GreenhouseSearch
 from rova_agent.tools.registry.lever_search import Tool as LeverSearchTool
 from rova_agent.tools.registry.email_send import Tool as EmailSendTool
 from rova_agent.tools.registry.profile_match import Tool as ProfileMatchTool
+from rova_agent.tools.registry.linkedin_jobs_search import Tool as LinkedInJobsSearchTool
+from rova_agent.tools.registry.workday_search import Tool as WorkdaySearchTool
+from rova_agent.tools.registry.ats_form_fill import Tool as AtsFormFillTool
 
 TOOLS: list[BaseTool] = [
     AskUserTool(),
@@ -74,6 +77,9 @@ TOOLS: list[BaseTool] = [
     LeverSearchTool(),
     EmailSendTool(),
     ProfileMatchTool(),
+    LinkedInJobsSearchTool(),
+    WorkdaySearchTool(),
+    AtsFormFillTool(),
 ]
 
 
@@ -115,6 +121,9 @@ __all__ = [
     "LeverSearchTool",
     "EmailSendTool",
     "ProfileMatchTool",
+    "LinkedInJobsSearchTool",
+    "WorkdaySearchTool",
+    "AtsFormFillTool",
     "TOOLS",
     "get_tools",
 ]
