@@ -152,6 +152,19 @@ class Executor(BaseExpertAgent):
 
         tool = self._tools_by_name[tool_name]
 
+        # Inject identity context the LLM should NOT control. Many BaseTools
+        # (memory_*, ask_user, request_skill, ats_form_fill) expect run_id /
+        # user_id as args; if the LLM puts a literal string ("user_id") there
+        # we'd hit a UUID DataError. Force the agent state values, always.
+        for k, v in (("run_id", run_id), ("user_id", user_id)):
+            schema = getattr(tool, "args_schema", None)
+            try:
+                fields = getattr(schema, "model_fields", {}) if schema else {}
+            except Exception:
+                fields = {}
+            if k in fields:
+                tool_args[k] = v
+
         # 2. Invoke with retries
         attempts = 0
         last_err: str | None = None

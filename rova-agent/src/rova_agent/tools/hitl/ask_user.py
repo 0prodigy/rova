@@ -108,6 +108,15 @@ class AskUserTool(BaseTool):
         urgency: Literal["low", "normal", "high"] = "normal",
         **kwargs,
     ) -> dict:
+        # Reject hallucinated UUIDs from LLM-generated tool args.
+        try:
+            uuid.UUID(user_id); uuid.UUID(run_id)
+        except (ValueError, TypeError, AttributeError):
+            logger.warning("ask_user.invalid_ids",
+                           user_id=str(user_id)[:50], run_id=str(run_id)[:50])
+            return {"error": "ask_user requires valid UUID user_id and run_id "
+                              "from agent state — LLM should not invent these"}
+
         t0 = time.monotonic()
 
         question_id = str(uuid.uuid4())

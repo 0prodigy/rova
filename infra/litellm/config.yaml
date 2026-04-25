@@ -88,8 +88,8 @@ model_list:
   # Primary: Gemini 2.5 Flash (largest context, cheapest)
   - model_name: rova-plan
     litellm_params:
-      model: gemini/gemini-2.5-flash-preview-04-17
-      api_key: ${GEMINI_API_KEY:-}
+      model: openai/gpt-4o-mini
+      api_key: os.environ/OPENAI_API_KEY
     model_info:
       description: "rova-plan primary — Gemini 2.5 Flash"
 
@@ -97,7 +97,7 @@ model_list:
   - model_name: rova-plan-openai
     litellm_params:
       model: openai/gpt-4o
-      api_key: ${OPENAI_API_KEY:-}
+      api_key: os.environ/OPENAI_API_KEY
     model_info:
       description: "rova-plan fallback-1 — GPT-4o"
 
@@ -113,8 +113,8 @@ model_list:
   # Primary: Gemini 2.5 Flash (balanced quality/cost)
   - model_name: rova-exec
     litellm_params:
-      model: gemini/gemini-2.5-flash-preview-04-17
-      api_key: ${GEMINI_API_KEY:-}
+      model: openai/gpt-4o-mini
+      api_key: os.environ/OPENAI_API_KEY
     model_info:
       description: "rova-exec primary — Gemini 2.5 Flash"
 
@@ -122,7 +122,7 @@ model_list:
   - model_name: rova-exec-openai
     litellm_params:
       model: openai/gpt-4o-mini
-      api_key: ${OPENAI_API_KEY:-}
+      api_key: os.environ/OPENAI_API_KEY
     model_info:
       description: "rova-exec fallback-1 — GPT-4o-mini"
 
@@ -138,8 +138,8 @@ model_list:
   # Primary: Gemini 2.5 Flash (cheapest for high-volume classification)
   - model_name: rova-classify
     litellm_params:
-      model: gemini/gemini-2.5-flash-preview-04-17
-      api_key: ${GEMINI_API_KEY:-}
+      model: openai/gpt-4o-mini
+      api_key: os.environ/OPENAI_API_KEY
     model_info:
       description: "rova-classify primary — Gemini 2.5 Flash"
 
@@ -147,7 +147,7 @@ model_list:
   - model_name: rova-classify-openai
     litellm_params:
       model: openai/gpt-4o-mini
-      api_key: ${OPENAI_API_KEY:-}
+      api_key: os.environ/OPENAI_API_KEY
     model_info:
       description: "rova-classify fallback-1 — GPT-4o-mini"
 

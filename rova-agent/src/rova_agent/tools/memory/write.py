@@ -90,6 +90,18 @@ class MemoryWriteTool(BaseTool):
         if metadata is None:
             metadata = {}
 
+        # Reject obviously-bogus user_id values that LLMs hallucinate when they
+        # see a `user_id` arg in the tool schema. Without this guard a real run
+        # produces hundreds of memory_write.db_error rows that drown signal.
+        try:
+            uuid.UUID(user_id)
+        except (ValueError, TypeError, AttributeError):
+            logger.warning("memory_write.invalid_user_id", user_id=str(user_id)[:50])
+            return json.dumps({
+                "error": "memory_write requires a valid UUID user_id; "
+                          "the LLM should not invent one — pass the agent's user_id from state",
+            })
+
         # Validate kind against enum
         if kind not in _VALID_KINDS:
             return json.dumps(

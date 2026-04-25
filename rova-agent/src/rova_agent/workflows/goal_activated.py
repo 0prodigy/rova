@@ -96,7 +96,7 @@ async def _drive_real_graph(
             "required_values": rv,
         }
 
-    async with await AsyncPostgresSaver.from_conn_string(
+    async with AsyncPostgresSaver.from_conn_string(
         settings.DATABASE_URL,
     ) as checkpointer:
         await checkpointer.setup()
@@ -118,7 +118,7 @@ async def _resume_after_card(*, run_id: str, action: str) -> dict:
     from rova_agent.settings import get_settings
 
     settings = get_settings()
-    async with await AsyncPostgresSaver.from_conn_string(
+    async with AsyncPostgresSaver.from_conn_string(
         settings.DATABASE_URL,
     ) as checkpointer:
         graph = build_real_graph(checkpointer=checkpointer)

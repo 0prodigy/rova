@@ -1,0 +1,10 @@
+- generic [active] [ref=e1]:
+  - main [ref=e2]:
+    - heading "Action cards(0 pending of 0)" [level=1] [ref=e3]:
+      - text: Action cards
+      - generic [ref=e4]: (0 pending of 0)
+    - paragraph [ref=e5]: No cards yet — agent is composing.
+    - list
+  - button "Open Next.js Dev Tools" [ref=e11] [cursor=pointer]:
+    - img [ref=e12]
+  - alert [ref=e15]

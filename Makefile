@@ -18,9 +18,10 @@ RESET  := \033[0m
 .PHONY: help \
         up down restart ps logs logs-agent logs-web logs-litellm logs-langfuse build images \
         run-user-flow e2e smoke \
-        sb-start sb-stop sb-status sb-reset migrate seed \
+        sb-start sb-stop sb-status sb-reset migrate migrate-local seed \
         test test-agent test-web lint build-web \
-        bare-agent bare-web bare-stop bare-logs \
+        bare-agent bare-web bare-stop bare-logs bare-logs-agent bare-logs-web \
+        dev dev-stop stop status health goal \
         clean nuke doctor
 
 # ─── help ───────────────────────────────────────────────────────────────
@@ -104,6 +105,15 @@ sb-reset: ## [db] supabase db reset --no-seed (re-applies all migrations)
 
 migrate: sb-reset ## [db] alias for sb-reset
 
+migrate-local: ## [db] apply all supabase/migrations/*.sql to local docker DB (idempotent)
+	@if docker ps --format '{{.Names}}' | grep -q supabase_db_social-agent; then \
+	  CONTINUE_ON_ERROR=1 DATABASE_URL='postgresql://postgres:postgres@localhost:54322/postgres' \
+	    bash $(SCRIPTS)/db/apply-local-migrations.sh; \
+	else \
+	  printf "$(YELLOW)supabase_db_social-agent container not running — start it with `make sb-start` or `make dev`$(RESET)\n"; \
+	  exit 1; \
+	fi
+
 seed: ## [db] seed deterministic test user (via scripts/seed-test-user.sh)
 	$(SCRIPTS)/seed-test-user.sh
 
@@ -153,9 +163,104 @@ bare-stop: ## [bare] stop bare-metal dev processes (agent + web)
 	  if [ -n "$$pid" ]; then kill -9 $$pid 2>/dev/null && printf "$(YELLOW)cleaned port $$p (pid $$pid)$(RESET)\n"; fi; \
 	done
 
-bare-logs: ## [bare] tail bare-metal dev logs
+bare-logs: ## [bare] tail bare-metal dev logs (agent + web)
 	@test -d $(LOG_DIR) || (printf "no logs yet\n" && exit 1)
 	@tail -F $(LOG_DIR)/*.log
+
+bare-logs-agent: ## [bare] tail rova-agent log only
+	@test -f $(LOG_DIR)/agent.log || (printf "agent not running\n" && exit 1)
+	@tail -F $(LOG_DIR)/agent.log
+
+bare-logs-web: ## [bare] tail next.js log only
+	@test -f $(LOG_DIR)/app.log || (printf "web not running\n" && exit 1)
+	@tail -F $(LOG_DIR)/app.log
+
+# ─── dev mode (recommended): DB+LiteLLM in Docker, agent+web bare-metal ─
+
+dev: ## [bare] start dev stack: DB + LiteLLM in Docker, agent + web bare-metal (hot reload)
+	@printf "$(CYAN)1/4 ensuring Docker stack (DB + LiteLLM + Inngest + Langfuse)...$(RESET)\n"
+	@docker compose -f docker-compose-supabase-free.yml up -d supabase-db litellm inngest langfuse-web langfuse-worker langfuse-postgres langfuse-redis langfuse-clickhouse langfuse-minio otel-collector envoy-egress 2>/dev/null || \
+	  docker compose up -d supabase_db_social-agent rova-free-litellm rova-free-inngest 2>/dev/null || true
+	@printf "$(CYAN)2/4 applying migrations to local DB...$(RESET)\n"
+	@$(MAKE) --no-print-directory migrate-local
+	@printf "$(CYAN)3/4 starting rova-agent bare-metal on :8000...$(RESET)\n"
+	@$(MAKE) --no-print-directory bare-agent
+	@printf "$(CYAN)4/4 starting next.js bare-metal on :3000...$(RESET)\n"
+	@$(MAKE) --no-print-directory bare-web
+	@sleep 3
+	@$(MAKE) --no-print-directory health
+
+dev-stop: bare-stop ## [bare] stop dev mode (alias for bare-stop)
+
+stop: ## [ops] stop everything (bare-metal + docker compose)
+	@$(MAKE) --no-print-directory bare-stop
+	@-docker compose down 2>/dev/null
+	@printf "$(GREEN)✓ all stopped$(RESET)\n"
+
+# ─── status / health / goal ───────────────────────────────────────────────
+
+status: ## [ops] one-page summary: ports, containers, processes
+	@printf "$(BOLD)$(CYAN)── Services ──$(RESET)\n"
+	@for entry in "next.js:3000" "rova-agent:8000" "litellm:4000" "supabase_db:54322" "langfuse:3002" "inngest:8288"; do \
+	  name=$${entry%%:*}; port=$${entry##*:}; \
+	  if lsof -i:$$port -P -sTCP:LISTEN >/dev/null 2>&1; then \
+	    printf "  $(GREEN)●$(RESET) %-15s :%s\n" "$$name" "$$port"; \
+	  else \
+	    printf "  $(RED)○$(RESET) %-15s :%s  (not listening)\n" "$$name" "$$port"; \
+	  fi; \
+	done
+	@printf "\n$(BOLD)$(CYAN)── Docker (rova-* + supabase_*) ──$(RESET)\n"
+	@docker ps --filter 'name=rova-' --filter 'name=supabase_' --format 'table {{.Names}}\t{{.Status}}' 2>/dev/null | head -20 || printf "  docker not running\n"
+	@printf "\n$(BOLD)$(CYAN)── Bare-metal PIDs ──$(RESET)\n"
+	@for svc in agent app; do \
+	  if [ -f $(LOG_DIR)/$$svc.pid ]; then \
+	    pid=$$(cat $(LOG_DIR)/$$svc.pid); \
+	    if kill -0 $$pid 2>/dev/null; then \
+	      printf "  $(GREEN)●$(RESET) %s pid=%s\n" "$$svc" "$$pid"; \
+	    else \
+	      printf "  $(RED)○$(RESET) %s pid=%s (dead)\n" "$$svc" "$$pid"; \
+	    fi; \
+	  fi; \
+	done
+
+health: ## [ops] curl /health on every service + LiteLLM round-trip (color-coded)
+	@printf "$(BOLD)$(CYAN)── Health ──$(RESET)\n"
+	@for entry in "rova-agent|http://localhost:8000/health" \
+	             "next.js|http://localhost:3000/api/health" \
+	             "litellm|http://localhost:4000/health/liveliness" \
+	             "inngest|http://localhost:8288/health" \
+	             "langfuse|http://localhost:3002/api/public/health"; do \
+	  name=$${entry%%|*}; url=$${entry##*|}; \
+	  body=$$(curl -fsS --max-time 3 "$$url" 2>/dev/null || true); \
+	  if [ -n "$$body" ]; then \
+	    printf "  $(GREEN)✓$(RESET) %-12s %.80s\n" "$$name" "$$body"; \
+	  else \
+	    printf "  $(RED)✗$(RESET) %-12s %s (no response)\n" "$$name" "$$url"; \
+	  fi; \
+	done
+	@printf "$(BOLD)$(CYAN)── LiteLLM round-trip ──$(RESET)\n"
+	@if curl -fsS --max-time 5 -o /dev/null \
+	    -H "Authorization: Bearer sk-rova-local-master" \
+	    -H "Content-Type: application/json" \
+	    -d '{"model":"rova-classify","messages":[{"role":"user","content":"reply ok"}],"max_tokens":3}' \
+	    "http://localhost:4000/v1/chat/completions" 2>/dev/null; then \
+	  printf "  $(GREEN)✓$(RESET) rova-classify  → real LLM round-trip ok\n"; \
+	else \
+	  printf "  $(RED)✗$(RESET) rova-classify  round-trip failed (check OPENAI_API_KEY)\n"; \
+	fi
+
+goal: ## [ops] fire a real career goal — usage: make goal PROMPT="..." RESUME=path/to/resume.pdf
+	@PROMPT="$${PROMPT:-Get me 10 qualified senior backend engineer job leads with tailored cover letters as copy-paste cards}"; \
+	RESUME="$${RESUME:-}"; \
+	cd $(AGENT_DIR) && set -a && [ -f ../.env.local ] && . ../.env.local; set +a; \
+	DATABASE_URL="$${DATABASE_URL:-postgresql://postgres:postgres@localhost:54322/postgres}" \
+	INNGEST_SIGNING_KEY="$${INNGEST_SIGNING_KEY:-0000000000000000000000000000000000000000000000000000000000000000}" \
+	SUPABASE_URL="$${SUPABASE_URL:-http://127.0.0.1:54321}" \
+	SUPABASE_SERVICE_ROLE_KEY="$${SUPABASE_SERVICE_ROLE_KEY:-dev-service-role}" \
+	LITELLM_BASE_URL="$${LITELLM_BASE_URL:-http://localhost:4000}" \
+	LITELLM_MASTER_KEY="$${LITELLM_MASTER_KEY:-sk-rova-local-master}" \
+	PROMPT="$$PROMPT" RESUME_PATH="$$RESUME" PYTHONUNBUFFERED=1 \
+	uv run python -u $(SCRIPTS)/fire_career_goal.py
 
 # ─── ops ───────────────────────────────────────────────────────────────
 
@@ -172,8 +277,8 @@ nuke: ## [ops] clean + docker volume prune (DESTRUCTIVE — wipes all docker vol
 	docker volume prune -f
 	@printf "$(GREEN)✓ nuked$(RESET)\n"
 
-doctor: ## [ops] check required tooling is available
-	@printf "$(CYAN)Checking tooling...$(RESET)\n"
+doctor: ## [ops] full system check: tools + docker + ports + DB + .env keys
+	@printf "$(BOLD)$(CYAN)── Tooling ──$(RESET)\n"
 	@ok=1; \
 	for cmd in docker supabase uv node npm psql jq curl git; do \
 	  if command -v $$cmd >/dev/null 2>&1; then \
@@ -182,14 +287,50 @@ doctor: ## [ops] check required tooling is available
 	    printf "  $(RED)✗$(RESET) %s NOT FOUND\n" $$cmd; ok=0; \
 	  fi; \
 	done; \
+	printf "\n$(BOLD)$(CYAN)── Docker ──$(RESET)\n"; \
 	if docker info >/dev/null 2>&1; then \
 	  printf "  $(GREEN)✓$(RESET) docker daemon running\n"; \
 	else \
 	  printf "  $(RED)✗$(RESET) docker daemon NOT running\n"; ok=0; \
 	fi; \
+	for c in supabase_db_social-agent rova-free-litellm rova-free-inngest; do \
+	  if docker ps --format '{{.Names}}' | grep -q "^$$c$$"; then \
+	    printf "  $(GREEN)✓$(RESET) %s container running\n" "$$c"; \
+	  else \
+	    printf "  $(YELLOW)⚠$(RESET) %s container NOT running (run `make dev` or `make up`)\n" "$$c"; \
+	  fi; \
+	done; \
+	printf "\n$(BOLD)$(CYAN)── Ports ──$(RESET)\n"; \
+	for port in 3000 8000 4000 54322 8288 3002; do \
+	  if lsof -i:$$port -P -sTCP:LISTEN >/dev/null 2>&1; then \
+	    printf "  $(GREEN)✓$(RESET) :%s listening\n" "$$port"; \
+	  else \
+	    printf "  $(YELLOW)⚠$(RESET) :%s free (will be allocated by `make dev`)\n" "$$port"; \
+	  fi; \
+	done; \
+	printf "\n$(BOLD)$(CYAN)── Env / keys ──$(RESET)\n"; \
 	if [ -f .env.local ]; then \
 	  printf "  $(GREEN)✓$(RESET) .env.local present\n"; \
+	  for k in OPENAI_API_KEY DATABASE_URL LITELLM_MASTER_KEY; do \
+	    if grep -qE "^$$k=.+" .env.local; then \
+	      val=$$(grep -E "^$$k=" .env.local | head -1 | cut -d= -f2- | head -c 12); \
+	      printf "    $(GREEN)✓$(RESET) %s=%s...\n" "$$k" "$$val"; \
+	    else \
+	      printf "    $(RED)✗$(RESET) %s missing or empty\n" "$$k"; ok=0; \
+	    fi; \
+	  done; \
 	else \
-	  printf "  $(YELLOW)⚠$(RESET) .env.local missing (copy from .env.example)\n"; \
+	  printf "  $(YELLOW)⚠$(RESET) .env.local missing (cp .env.example .env.local)\n"; \
 	fi; \
-	[ $$ok -eq 1 ] && printf "$(GREEN)✓ ready$(RESET)\n" || (printf "$(RED)✗ fix the above first$(RESET)\n" && exit 1)
+	printf "\n$(BOLD)$(CYAN)── Database ──$(RESET)\n"; \
+	if docker exec supabase_db_social-agent psql -U postgres -d postgres -c 'SELECT 1' >/dev/null 2>&1; then \
+	  count=$$(docker exec supabase_db_social-agent psql -U postgres -d postgres -tAc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('agent_runs','approval_queue','skill_library','user_resumes','application_tracker')"); \
+	  printf "  $(GREEN)✓$(RESET) local DB reachable, %s/5 expected tables present\n" "$$count"; \
+	  if [ "$$count" != "5" ]; then \
+	    printf "    $(YELLOW)⚠$(RESET) run `make migrate-local` to apply missing migrations\n"; \
+	  fi; \
+	else \
+	  printf "  $(YELLOW)⚠$(RESET) local DB unreachable (run `make sb-start` or `make dev`)\n"; \
+	fi; \
+	printf "\n"; \
+	[ $$ok -eq 1 ] && printf "$(GREEN)✓ ready — run `make dev` to start dev stack$(RESET)\n" || (printf "$(RED)✗ fix the above first$(RESET)\n" && exit 1)
