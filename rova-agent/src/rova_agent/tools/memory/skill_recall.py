@@ -234,6 +234,9 @@ class SkillRecallTool(BaseTool):
                 }
             )
 
+        # Log embedding usage (best-effort)
+        await _record_embedding_usage(user_id=user_id, content=goal_text)
+
         logger.info(
             "skill_recall.done",
             user_id=user_id,
@@ -241,3 +244,25 @@ class SkillRecallTool(BaseTool):
             returned=len(results),
         )
         return json.dumps(results)
+
+
+async def _record_embedding_usage(*, user_id: str, content: str) -> None:
+    """Log embedding cost to usage_events. Best-effort — non-blocking."""
+    try:
+        from rova_agent.observability.cost import record_usage
+
+        pool = await get_pool()  # type: ignore[misc]
+        # text-embedding-3-small pricing: ~$0.02 per 1M tokens
+        # Approximate: 1 token ≈ 4 chars
+        prompt_tokens = max(1, len(content) // 4)
+        await record_usage(
+            user_id=user_id,
+            model="text-embedding-3-small",
+            provider="openai",
+            prompt_tokens=prompt_tokens,
+            completion_tokens=0,
+            category="embedding",
+            pool=pool,
+        )
+    except Exception as exc:
+        logger.warning("skill_recall.cost_record_failed", error=str(exc))

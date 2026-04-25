@@ -141,6 +141,8 @@ class SkillPromoteTool(BaseTool):
 
         try:
             async with service_conn.transaction():
+                # SET LOCAL ROLE must be inside a transaction — outside it is a no-op.
+                await service_conn.execute("SET LOCAL ROLE = service_role")
                 row = await service_conn.fetchrow(
                     """
                     INSERT INTO cross_user_skills
@@ -169,6 +171,9 @@ class SkillPromoteTool(BaseTool):
             return json.dumps({"error": f"DB insert failed: {exc}"})
         finally:
             await service_conn.close()
+
+        # Log embedding usage (best-effort — best approximation for the scrubbed text)
+        await _record_embedding_usage(embed_text=embed_text)
 
         logger.info(
             "skill_promote.done",
@@ -218,7 +223,31 @@ async def _get_service_role_connection():
         format="text",
     )
 
-    # Elevate to service_role within this session to bypass RLS
-    await conn.execute("SET LOCAL ROLE = service_role")
-
     return conn
+
+
+# ── Usage logging ─────────────────────────────────────────────────────────────
+
+async def _record_embedding_usage(*, embed_text: str) -> None:
+    """Log embedding cost to usage_events. Best-effort — non-blocking.
+
+    skill_promote operates in a service-role context with no user_id, so cost
+    is logged via structlog only (pool=None skips the DB insert in record_usage).
+    """
+    try:
+        from rova_agent.observability.cost import record_usage
+
+        # text-embedding-3-small pricing: ~$0.02 per 1M tokens
+        # Approximate: 1 token ≈ 4 chars
+        prompt_tokens = max(1, len(embed_text) // 4)
+        await record_usage(
+            user_id="service-role",  # no user context for skill_promote
+            model="text-embedding-3-small",
+            provider="openai",
+            prompt_tokens=prompt_tokens,
+            completion_tokens=0,
+            category="embedding",
+            pool=None,  # skip DB insert — no user_id; structlog captures cost
+        )
+    except Exception as exc:
+        logger.warning("skill_promote.cost_record_failed", error=str(exc))
