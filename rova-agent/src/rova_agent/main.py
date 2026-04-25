@@ -28,6 +28,7 @@ from rova_agent.observability import boot_observability
 from rova_agent.db import create_pool, close_pool
 from rova_agent.routes.health import router as health_router
 from rova_agent.routes.goal import router as goal_router
+from rova_agent.routes.tools import router as tools_router
 
 
 # ── Logging setup ─────────────────────────────────────────────────────────────
@@ -84,13 +85,21 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     pool = await create_pool()
     app.state.pool = pool
 
-    # 3. Inngest client on app state (used by /goal route)
+    # 3. Tool registry — load from DB + start hot-reload listener
+    from rova_agent.tools.registry.runtime import get_registry
+    registry = get_registry()
+    await registry.load_from_db()
+    await registry.start_hot_reload()
+    app.state.tool_registry = registry
+
+    # 4. Inngest client on app state (used by /goal route)
     app.state.inngest_client = _build_inngest_client()
 
     logger.info("rova_agent.ready", env=settings.ENV)
 
     yield  # ──── application runs ────
 
+    await registry.stop_hot_reload()
     await close_pool()
     logger.info("rova_agent.shutdown")
 
@@ -143,6 +152,7 @@ def create_app() -> FastAPI:
 
     app.include_router(health_router)
     app.include_router(goal_router)
+    app.include_router(tools_router)
     _mount_inngest(app)
 
     return app
