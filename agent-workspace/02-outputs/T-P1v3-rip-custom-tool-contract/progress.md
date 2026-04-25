@@ -51,9 +51,9 @@ The `tool_registry` DB table is preserved as a metadata sidecar for:
 
 1. **`action_id` idempotency**: The old dispatcher generated a caller-supplied `action_id` and threaded it into each tool invocation for idempotency. With `BaseTool`, the calling convention doesn't include `action_id`. HITL tools now auto-generate an `action_id = str(uuid.uuid4())` per `_arun` call. This means cross-call idempotency (same `action_id` = replay same result) is no longer supported at the tool level. The idempotency key is still written; it just won't match a previous call unless the same UUID happens to be generated. **Deviation is acceptable**: retry idempotency is now handled at the LangGraph checkpoint level, not the tool level. Noted to planner.
 
-2. **`user_id` in `record_outcome`**: The old `invoke(args, *, run_id, user_id, action_id)` signature passed `user_id` explicitly. The new `_arun` signature doesn't include it. `record_outcome` now reads `user_id` from `metadata.get("user_id", "00000000-...")` as a fallback. Callers that want correct RLS attribution should include `user_id` in the `metadata` dict. Noted to planner.
+2. **`user_id` in `record_outcome`** (RESOLVED): The new `RecordOutcomeArgs` schema includes `user_id: str = Field(...)` as a required field. It is passed directly to the INSERT for correct RLS attribution. No metadata fallback. The `_arun` signature also accepts `user_id` explicitly. Deviation from the old implicit approach is resolved.
 
-3. **`create_react_agent` smoke uses ToolNode**: `create_react_agent` requires `bind_tools` on the LLM, which `langchain_core`'s fake models don't support. The smoke test and script use `ToolNode` (the primary LangGraph integration point) instead.
+3. **`create_react_agent` smoke** (RESOLVED): `test_collection.py` and `smoke-react-agent.py` now use an inline `FakeBindToolsModel(BaseChatModel)` with a no-op `bind_tools(self, tools, **kwargs): return self`. `create_react_agent(model, TOOLS)` works without error. A `LangGraphDeprecatedSinceV10` warning is emitted (the function moved to `langchain.agents` in v1.0) but the call succeeds and exits 0.
 
 ## How to Run E2E
 
