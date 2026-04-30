@@ -120,11 +120,12 @@ async def _resume_thread(*, run_id: str, card_id: str, action: str) -> None:
     thread keyed by run_id. Implementation hooks into Wave E1 once the
     runtime exposes the resume entrypoint."""
     try:
+        import inngest
         from rova_agent.inngest_client import get_client
         client = get_client()
-        await client.send({
-            "name": "rova/run.card_confirmed",
-            "data": {"run_id": run_id, "card_id": card_id, "action": action},
-        })
+        await client.send(inngest.Event(
+            name="rova/run.card_confirmed",
+            data={"run_id": run_id, "card_id": card_id, "action": action},
+        ))
     except Exception as exc:
         logger.warning("cards.inngest_emit_failed", error=str(exc))

@@ -304,13 +304,14 @@ async def start_goal(req: StartRequest) -> StartResponse:
             )
     # Best-effort: emit goal.activated; non-blocking on failure
     try:
+        import inngest
         from rova_agent.inngest_client import get_client
         client = get_client()
-        await client.send({
-            "name": "rova/goal.activated",
-            "data": {"run_id": run_id, "user_id": req.user_id,
-                     "goal": req.goal_prompt, "params": req.required_values},
-        })
+        await client.send(inngest.Event(
+            name="rova/goal.activated",
+            data={"run_id": run_id, "user_id": req.user_id,
+                  "goal": req.goal_prompt, "params": req.required_values},
+        ))
     except Exception as e:
         logger.warning("goals.start.inngest_failed", error=str(e))
 

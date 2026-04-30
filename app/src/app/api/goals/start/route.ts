@@ -12,11 +12,26 @@ export async function POST(req: NextRequest) {
   if (!userId) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   const body = await req.json();
-  const r = await fetch(`${AGENT_URL}/api/goals/start`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...body, user_id: userId }),
-  });
+
+  let r: Response;
+  try {
+    r = await fetch(`${AGENT_URL}/api/goals/start`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...body, user_id: userId }),
+    });
+  } catch (err) {
+    const cause = err instanceof Error ? err.message : String(err);
+    return NextResponse.json(
+      {
+        error: "agent_unreachable",
+        message: `rova-agent not reachable at ${AGENT_URL}. Start it with: cd rova-agent && uv run uvicorn rova_agent.main:app --port 8000`,
+        cause,
+      },
+      { status: 503 },
+    );
+  }
+
   const text = await r.text();
   try {
     return NextResponse.json(JSON.parse(text), { status: r.status });
