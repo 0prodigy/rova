@@ -132,7 +132,27 @@ class Executor(BaseExpertAgent):
         action_id = str(uuid.uuid4())
         issued_at = datetime.now(timezone.utc).isoformat()
 
-        # 1. LLM picks tool
+        # W2-T2: deterministic plans set node.tool. Honor it and build args from
+        # state via the per-tool registry. Falls back to LLM pick when no
+        # builder is registered or the build fails.
+        preset_tool = (node or {}).get("tool") if node else None
+        if preset_tool and preset_tool in self._tools_by_name:
+            from rova_agent.agents.executor_args import build_args
+            built = build_args(preset_tool, dict(state))
+            if built is not None:
+                tool_name = preset_tool
+                tool_args: dict = built
+                logger.info(
+                    "executor.preset_tool",
+                    run_id=run_id, tool=tool_name, node_id=cur_id,
+                )
+                return await self._invoke_and_record(
+                    state=state, tool_name=tool_name, tool_args=tool_args,
+                    intent=intent, action_id=action_id, issued_at=issued_at,
+                    run_id=run_id, user_id=user_id,
+                )
+
+        # 1. LLM picks tool (default path)
         try:
             decision = await self._pick_tool(intent=intent, run_id=run_id, user_id=user_id)
         except Exception as e:
@@ -150,12 +170,30 @@ class Executor(BaseExpertAgent):
                                          elapsed_ms=0, tool_name=str(tool_name),
                                          tool_args=tool_args)
 
+        return await self._invoke_and_record(
+            state=state, tool_name=tool_name, tool_args=tool_args,
+            intent=intent, action_id=action_id, issued_at=issued_at,
+            run_id=run_id, user_id=user_id,
+        )
+
+    async def _invoke_and_record(
+        self,
+        *,
+        state: GoalState,
+        tool_name: str,
+        tool_args: dict,
+        intent: str,
+        action_id: str,
+        issued_at: str,
+        run_id: str,
+        user_id: str,
+    ) -> GoalState:
+        """Validate args, run with retries, append a StepRecord, advance tick."""
         tool = self._tools_by_name[tool_name]
 
-        # Inject identity context the LLM should NOT control. Many BaseTools
-        # (memory_*, ask_user, request_skill, ats_form_fill) expect run_id /
-        # user_id as args; if the LLM puts a literal string ("user_id") there
-        # we'd hit a UUID DataError. Force the agent state values, always.
+        # Inject identity context the LLM (or arg-builder) should NOT control.
+        # Many BaseTools (memory_*, ask_user, request_skill, ats_form_fill)
+        # expect run_id / user_id as args; force the agent state values.
         for k, v in (("run_id", run_id), ("user_id", user_id)):
             schema = getattr(tool, "args_schema", None)
             try:

@@ -136,6 +136,17 @@ def _prereq_for(kind: str) -> dict:
             "accelerator": [],
             "informational": ["travel_style"],
         }
+    # W2-T2: fleet kinds — pull the same deterministic prereq the planner uses
+    # so the UI's intake form stays in sync with what the run will gate on.
+    try:
+        from rova_agent.agents.planner import (
+            DETERMINISTIC_GOAL_KINDS,
+            _deterministic_prereq,
+        )
+        if kind in DETERMINISTIC_GOAL_KINDS:
+            return _deterministic_prereq(kind)
+    except Exception:
+        pass
     return {"required": [], "accelerator": [], "informational": []}
 
 
@@ -163,47 +174,22 @@ def _demo_plan(kind: str) -> list[dict]:
             {"id": "n2", "agent": "writer", "intent": "Draft posts as cards",
              "depends_on": ["n1"], "status": "pending"},
         ]
-    # ── Fleet CREATOR goal kinds (registered tools land in migration 039) ───
-    if kind == "creator_setup":
-        return [
-            {"id": "n1", "agent": "writer", "intent": "Build brand voice profile from samples",
-             "tool": "brand_voice_match",
-             "depends_on": [], "status": "running"},
-        ]
-    if kind == "creator_compose":
-        return [
-            {"id": "n1", "agent": "writer", "intent": "Generate per-platform drafts",
-             "tool": "post_compose",
-             "depends_on": [], "status": "running"},
-            {"id": "n2", "agent": "scorer", "intent": "Score and surface top draft",
-             "tool": "brand_voice_match",
-             "depends_on": ["n1"], "status": "pending"},
-        ]
-    if kind == "creator_adapt_post":
-        return [
-            {"id": "n1", "agent": "researcher", "intent": "Search swipe file for similar pattern",
-             "tool": "swipe_match",
-             "depends_on": [], "status": "running"},
-            {"id": "n2", "agent": "writer", "intent": "Adapt to user's voice",
-             "tool": "post_compose",
-             "depends_on": ["n1"], "status": "pending"},
-        ]
-    if kind == "creator_schedule_post":
-        return [
-            {"id": "n1", "agent": "executor", "intent": "Persist scheduled_at and emit Inngest schedule event",
-             "tool": "post_publish",
-             "depends_on": [], "status": "running"},
-        ]
-    # ── Fleet CAREER goal kind ──────────────────────────────────────────────
-    if kind == "portal_scan":
-        return [
-            {"id": "n1", "agent": "researcher", "intent": "Hit each enabled company's API/portal",
-             "tool": "portals_scan",
-             "depends_on": [], "status": "running"},
-            {"id": "n2", "agent": "executor", "intent": "Dedupe and persist new jobs rows",
-             "tool": "portals_scan",
-             "depends_on": ["n1"], "status": "pending"},
-        ]
+    # ── Fleet kinds (W2-T2) — mirror the deterministic plan the LangGraph
+    # planner will use when goal.activated fires, so the UI shows the real
+    # plan immediately instead of a placeholder.
+    try:
+        from rova_agent.agents.planner import (
+            DETERMINISTIC_GOAL_KINDS,
+            _deterministic_plan,
+        )
+        if kind in DETERMINISTIC_GOAL_KINDS:
+            plan = [dict(n) for n in _deterministic_plan(kind)]
+            # First node 'running' for the UI; rest stay 'pending'.
+            if plan:
+                plan[0]["status"] = "running"
+            return plan
+    except Exception:
+        pass
     return [{"id": "n1", "agent": "executor", "intent": "Generic kickoff",
              "depends_on": [], "status": "running"}]
 

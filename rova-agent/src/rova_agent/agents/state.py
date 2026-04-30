@@ -49,7 +49,20 @@ class CopyCard(TypedDict):
     created_at: str
 
 
-GoalKind = Literal["career", "social", "personal", "other"]
+GoalKind = Literal[
+    "career",
+    "social",
+    "personal",
+    "other",
+    # Wave-2 fleet kinds (W2-T2): drive deterministic plans bypassing the LLM
+    # planner. Validated path: routes/goals.py → goal.activated → Planner.run
+    # special-case → Executor honoring node.tool.
+    "creator_setup",
+    "creator_compose",
+    "creator_adapt_post",
+    "creator_schedule_post",
+    "portal_scan",
+]
 # Canonical run-state enum (post-pivot). Mirrors the agent_run_status enum in
 # supabase/migrations/20260501000000_001_baseline.sql §4.2.
 GoalStatus = Literal[

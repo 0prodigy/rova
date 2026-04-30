@@ -50,6 +50,15 @@ from rova_agent.tools.registry.linkedin_jobs_search import Tool as LinkedInJobsS
 from rova_agent.tools.registry.workday_search import Tool as WorkdaySearchTool
 from rova_agent.tools.registry.ats_form_fill import Tool as AtsFormFillTool
 
+# Wave-2 fleet tools (W2-T2): creator + portal_scan.
+from rova_agent.tools.registry.portals_scan import Tool as PortalsScanTool
+from rova_agent.tools.registry.post_compose import Tool as PostComposeTool
+from rova_agent.tools.registry.post_publish import Tool as PostPublishTool
+from rova_agent.tools.registry.brand_voice_match import Tool as BrandVoiceMatchTool
+from rova_agent.tools.registry.brand_voice_analyze import Tool as BrandVoiceAnalyzeTool
+from rova_agent.tools.registry.swipe_match import Tool as SwipeMatchTool
+from rova_agent.tools.registry.creator_schedule import Tool as CreatorScheduleTool
+
 TOOLS: list[BaseTool] = [
     AskUserTool(),
     RecordOutcomeTool(),
@@ -80,6 +89,14 @@ TOOLS: list[BaseTool] = [
     LinkedInJobsSearchTool(),
     WorkdaySearchTool(),
     AtsFormFillTool(),
+    # Wave-2 fleet (creator + portal_scan)
+    PortalsScanTool(),
+    PostComposeTool(),
+    PostPublishTool(),
+    BrandVoiceMatchTool(),
+    BrandVoiceAnalyzeTool(),
+    SwipeMatchTool(),
+    CreatorScheduleTool(),
 ]
 
 
@@ -124,6 +141,14 @@ __all__ = [
     "LinkedInJobsSearchTool",
     "WorkdaySearchTool",
     "AtsFormFillTool",
+    # Wave-2 fleet
+    "PortalsScanTool",
+    "PostComposeTool",
+    "PostPublishTool",
+    "BrandVoiceMatchTool",
+    "BrandVoiceAnalyzeTool",
+    "SwipeMatchTool",
+    "CreatorScheduleTool",
     "TOOLS",
     "get_tools",
 ]

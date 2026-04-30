@@ -34,6 +34,128 @@ logger = structlog.get_logger(__name__)
 PLAN_AGENTS = {"researcher", "executor", "observer", "critic", "hitl_composer", "learner", "coder"}
 REQUIRED_AGENTS = {"researcher", "executor", "hitl_composer", "observer"}
 
+# W2-T2 fleet kinds — deterministic plans bypassing the LLM planner. Every
+# plan must include {researcher, executor, hitl_composer, observer} to satisfy
+# `_validate_plan`. `tool` field is honored by Executor.run when present.
+DETERMINISTIC_GOAL_KINDS = {
+    "creator_setup",
+    "creator_compose",
+    "creator_adapt_post",
+    "creator_schedule_post",
+    "portal_scan",
+}
+
+
+def _deterministic_prereq(kind: str) -> dict:
+    """Real prereq specs for the 5 fleet kinds. UI shows these to gate `start`."""
+    if kind == "creator_setup":
+        return {
+            "required": ["voice_samples"],
+            "accelerator": [],
+            "informational": ["niche", "audience"],
+        }
+    if kind == "creator_compose":
+        return {
+            "required": ["topic", "platform"],
+            "accelerator": ["voice_profile_id"],
+            "informational": ["cta"],
+        }
+    if kind == "creator_adapt_post":
+        return {
+            "required": ["source_text", "target_platform"],
+            "accelerator": ["voice_profile_id"],
+            "informational": [],
+        }
+    if kind == "creator_schedule_post":
+        return {
+            "required": ["body", "platform", "scheduled_for"],
+            "accelerator": ["voice_profile_id"],
+            "informational": ["hashtags"],
+        }
+    if kind == "portal_scan":
+        return {
+            "required": ["target_roles"],
+            "accelerator": [],
+            "informational": ["geography", "archetype"],
+        }
+    return {"required": [], "accelerator": [], "informational": []}
+
+
+def _deterministic_plan(kind: str) -> list[dict]:
+    """Return a fixed plan whose nodes carry an explicit `tool` field where the
+    executor should bypass LLM tool-pick. Validator-compliant by construction:
+    contains researcher/executor/hitl_composer/observer in every plan, ≥4 nodes.
+    """
+    if kind == "creator_setup":
+        return [
+            {"id": "n1", "agent": "researcher", "intent": "Recall any prior voice patterns",
+             "tool": "memory_search", "depends_on": [], "status": "pending"},
+            {"id": "n2", "agent": "executor", "intent": "Analyze brand-voice samples → profile",
+             "tool": "brand_voice_analyze", "depends_on": ["n1"], "status": "pending"},
+            {"id": "n3", "agent": "hitl_composer", "intent": "Show discovered voice profile for approval",
+             "depends_on": ["n2"], "status": "pending"},
+            {"id": "n4", "agent": "observer", "intent": "Verify profile shape", "depends_on": ["n3"],
+             "status": "pending"},
+        ]
+    if kind == "creator_compose":
+        return [
+            {"id": "n1", "agent": "researcher", "intent": "Recall similar swipe-file patterns",
+             "tool": "memory_search", "depends_on": [], "status": "pending"},
+            {"id": "n2", "agent": "executor", "intent": "Recall top swipe matches for this topic",
+             "tool": "swipe_match", "depends_on": ["n1"], "status": "pending"},
+            {"id": "n3", "agent": "executor", "intent": "Compose per-platform draft",
+             "tool": "post_compose", "depends_on": ["n2"], "status": "pending"},
+            {"id": "n4", "agent": "executor", "intent": "Score draft against brand voice",
+             "tool": "brand_voice_match", "depends_on": ["n3"], "status": "pending"},
+            {"id": "n5", "agent": "hitl_composer", "intent": "Surface draft + score as approval card",
+             "depends_on": ["n4"], "status": "pending"},
+            {"id": "n6", "agent": "observer", "intent": "Verify final draft", "depends_on": ["n5"],
+             "status": "pending"},
+        ]
+    if kind == "creator_adapt_post":
+        return [
+            {"id": "n1", "agent": "researcher", "intent": "Recall related patterns",
+             "tool": "memory_search", "depends_on": [], "status": "pending"},
+            {"id": "n2", "agent": "executor", "intent": "Find swipe matches for source post",
+             "tool": "swipe_match", "depends_on": ["n1"], "status": "pending"},
+            {"id": "n3", "agent": "executor", "intent": "Adapt source to target platform's voice",
+             "tool": "post_compose", "depends_on": ["n2"], "status": "pending"},
+            {"id": "n4", "agent": "executor", "intent": "Score adaptation",
+             "tool": "brand_voice_match", "depends_on": ["n3"], "status": "pending"},
+            {"id": "n5", "agent": "hitl_composer", "intent": "Surface adapted draft for approval",
+             "depends_on": ["n4"], "status": "pending"},
+            {"id": "n6", "agent": "observer", "intent": "Verify adaptation", "depends_on": ["n5"],
+             "status": "pending"},
+        ]
+    if kind == "creator_schedule_post":
+        return [
+            {"id": "n1", "agent": "researcher", "intent": "Recall prior scheduling patterns",
+             "tool": "memory_search", "depends_on": [], "status": "pending"},
+            {"id": "n2", "agent": "executor", "intent": "Validate body and persist scheduled creator_post",
+             "tool": "creator_schedule", "depends_on": ["n1"], "status": "pending"},
+            {"id": "n3", "agent": "executor", "intent": "Build copy-paste publish payload",
+             "tool": "post_publish", "depends_on": ["n2"], "status": "pending"},
+            {"id": "n4", "agent": "hitl_composer", "intent": "Confirm schedule with user",
+             "depends_on": ["n3"], "status": "pending"},
+            {"id": "n5", "agent": "observer", "intent": "Verify scheduled row",
+             "depends_on": ["n4"], "status": "pending"},
+        ]
+    if kind == "portal_scan":
+        return [
+            {"id": "n1", "agent": "researcher", "intent": "Recall prior scan results",
+             "tool": "memory_search", "depends_on": [], "status": "pending"},
+            {"id": "n2", "agent": "executor", "intent": "Scan enabled company portals for new jobs",
+             "tool": "portals_scan", "depends_on": ["n1"], "status": "pending"},
+            {"id": "n3", "agent": "executor", "intent": "Score top jobs against user resume",
+             "tool": "profile_match", "depends_on": ["n2"], "status": "pending"},
+            {"id": "n4", "agent": "hitl_composer", "intent": "Show top-N matched jobs as approval card",
+             "depends_on": ["n3"], "status": "pending"},
+            {"id": "n5", "agent": "observer", "intent": "Verify scan completion",
+             "depends_on": ["n4"], "status": "pending"},
+        ]
+    return []
+
+
 PROMPT_PATH = Path(__file__).resolve().parents[3] / "prompts" / "planner.v1.md"
 
 
@@ -109,6 +231,14 @@ class Planner(BaseExpertAgent):
         self._llm = llm_chat_fn or llm_chat
 
     async def run(self, state: GoalState) -> GoalState:
+        # W2-T2: deterministic plans for fleet kinds bypass the LLM entirely.
+        # Plan + prereq_spec are fixed code, not a prompt. Cheaper, faster, and
+        # the executor still drives the real tools (LLM calls happen INSIDE the
+        # tools, not at planning time).
+        goal_kind_hint = state.get("goal_kind") or "other"
+        if goal_kind_hint in DETERMINISTIC_GOAL_KINDS:
+            return self._run_deterministic(state, kind=goal_kind_hint)
+
         # If resumed from intake interrupt with answers in prereq_spec, the planner
         # uses them. Otherwise it generates a prereq_spec.
         intake_answers = state.get("prereq_spec") or {}
@@ -195,4 +325,64 @@ class Planner(BaseExpertAgent):
             **state,
             "status": "failed",
             "last_error": f"planner failed after {self.max_iters} attempts: {last_err}",
+        }
+
+    def _run_deterministic(self, state: GoalState, *, kind: str) -> GoalState:
+        """Build a fixed plan + prereq spec for a fleet goal kind. No LLM call.
+
+        Honors required_values gating: if any prereq.required key is missing
+        from intake_answers.required_values the run is parked at
+        wait_reason='prereq_fix' just like the LLM path.
+        """
+        prereq_spec = _deterministic_prereq(kind)
+        plan = _deterministic_plan(kind)
+        # Validator-first: catches drift in the deterministic plans above.
+        _validate_plan(plan)
+
+        intake_answers = state.get("prereq_spec") or {}
+        provided = (intake_answers.get("required_values")
+                     or state.get("prereq_spec", {}).get("required_values")
+                     or {})
+        missing_required = [k for k in prereq_spec["required"] if k not in provided]
+
+        wait_reason: Any = None
+        wait_ref: str | None = None
+        status: Any = "running"
+        if missing_required:
+            wait_reason = "prereq_fix"
+            wait_ref = ",".join(missing_required)
+            status = "awaiting_human"
+
+        # Preserve any required_values the caller already supplied.
+        merged_prereq = {**prereq_spec}
+        if provided:
+            merged_prereq["required_values"] = provided
+
+        logger.info(
+            "planner.deterministic.done",
+            run_id=state["run_id"],
+            goal_kind=kind,
+            plan_len=len(plan),
+            missing_required=missing_required,
+        )
+        return {
+            **state,
+            "goal_kind": kind,
+            "prereq_spec": merged_prereq,
+            "plan": plan,
+            "current_node_id": plan[0]["id"],
+            "status": status,
+            "wait_reason": wait_reason,
+            "wait_ref": wait_ref,
+            "history": state.get("history", []) + [
+                {
+                    "step_id": f"plan-{state.get('tick', 0)}",
+                    "agent": "planner",
+                    "thought": (f"Deterministic plan ({kind}): {len(plan)} nodes.")[:200],
+                    "tool_call": None,
+                    "outcome": None,
+                    "kpi_delta": {"plan_nodes": float(len(plan))},
+                    "ts": datetime.now(timezone.utc).isoformat(),
+                }
+            ],
         }
