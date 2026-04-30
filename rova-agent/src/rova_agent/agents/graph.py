@@ -114,7 +114,7 @@ def _route_after_observer(state: GoalState) -> str:
         return "learner"
     if status == "blocked":
         return "critic"
-    if status == "awaiting_user":
+    if status == "awaiting_human":
         return "hitl_composer"
     if state.get("tick", 0) >= state.get("tick_budget", 40):
         return "critic"

@@ -147,12 +147,12 @@ async def record_outcome_node(state: SmokeState) -> SmokeState:
                 datetime.now(timezone.utc),
             )
 
-            # 2. Mark agent_runs complete + clear wait_reason
+            # 2. Mark agent_runs done + clear wait_reason
             await conn.execute(
                 """
                 UPDATE agent_runs
                 SET
-                  status = 'complete',
+                  status = 'done',
                   current_node_id = 'record_outcome',
                   current_thought = $2,
                   wait_reason = 'none',

@@ -34,7 +34,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     id: runId,
     user_id: userId,
     goal: "f07_linkedin_interview",
-    status: "waiting_approval",
+    status: "awaiting_human",
     params: {},
     accounts: {},
     tick: 0,

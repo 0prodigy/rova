@@ -39,7 +39,7 @@ async def test_hitl_composer_persists_card_and_sets_approval_wait():
                        "depends_on": [], "status": "pending"}]
     state["current_node_id"] = "n1"
     out = await h.run(state)
-    assert out["status"] == "awaiting_user"
+    assert out["status"] == "awaiting_human"
     assert out["wait_reason"] == "approval"
     assert len(out["cards"]) == 1
     assert persisted["card"]["title"].startswith("Apply")
@@ -66,7 +66,7 @@ async def test_hitl_composer_retries_on_invalid_then_succeeds():
     state["current_node_id"] = "n1"
     out = await h.run(state)
     assert calls["n"] == 2
-    assert out["status"] == "awaiting_user"
+    assert out["status"] == "awaiting_human"
 
 
 @pytest.mark.asyncio

@@ -49,7 +49,7 @@ def register_smoke_goal_functions(client: inngest.Inngest) -> list[Any]:
         )
 
         logger.info("smoke_goal.complete", run_id=run_id)
-        return {"run_id": run_id, "status": "complete"}
+        return {"run_id": run_id, "status": "done"}
 
     return [smoke_goal_handler]
 

@@ -137,7 +137,7 @@ class HITLComposer(BaseExpertAgent):
                     **state,
                     "cards": list(state.get("cards", [])) + [card],
                     "history": state.get("history", []) + [step],
-                    "status": "awaiting_user",
+                    "status": "awaiting_human",
                     "wait_reason": "approval",
                     "wait_ref": card_id,
                     "tick": state.get("tick", 0) + 1,

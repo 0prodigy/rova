@@ -83,11 +83,19 @@ class GoalType(str, Enum):
 
 
 class RunStatus(str, Enum):
+    # Canonical post-pivot run-state set; mirrors agent_run_status in
+    # supabase/migrations/20260501000000_001_baseline.sql §4.2.
+    QUEUED = "queued"
+    INTAKE = "intake"
+    PLANNING = "planning"
     RUNNING = "running"
-    WAITING_APPROVAL = "waiting_approval"
+    AWAITING_TOOL = "awaiting_tool"
+    AWAITING_HUMAN = "awaiting_human"
+    BLOCKED = "blocked"
     PAUSED = "paused"
-    COMPLETE = "complete"
-    ERROR = "error"
+    DONE = "done"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
 
 
 class StepStatus(str, Enum):

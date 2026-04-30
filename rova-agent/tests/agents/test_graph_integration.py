@@ -164,8 +164,8 @@ async def test_real_graph_pipeline_with_mocked_llm_and_tools(monkeypatch):
     # At least one researcher and hitl ran
     assert "researcher" in call_log
     assert "hitl" in call_log
-    # The graph reached awaiting_user (hitl gate) which is a valid milestone
+    # The graph reached awaiting_human (hitl gate) which is a valid milestone
     # — for full done, the test would need to resume past the hitl interrupt.
-    assert out["status"] in ("awaiting_user", "running", "done")
+    assert out["status"] in ("awaiting_human", "running", "done")
     # At least one card was composed
     assert len(out.get("cards", [])) >= 1

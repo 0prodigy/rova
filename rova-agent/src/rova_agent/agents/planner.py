@@ -154,7 +154,7 @@ class Planner(BaseExpertAgent):
                 if missing_required:
                     wait_reason = "prereq_fix"
                     wait_ref = ",".join(missing_required)
-                    status = "awaiting_user"
+                    status = "awaiting_human"
 
                 logger.info(
                     "planner.done",

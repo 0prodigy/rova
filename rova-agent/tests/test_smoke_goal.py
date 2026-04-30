@@ -10,7 +10,7 @@ It proves:
   1. The 3-node graph (plan → llm_call → record_outcome) wires correctly.
   2. LiteLLM is called with required headers (x-rova-run-id, x-rova-user-id, x-rova-role).
   3. agent_observations row is written in the same transaction as the run update.
-  4. agent_runs.status becomes 'complete' after the graph finishes.
+  4. agent_runs.status becomes 'done' after the graph finishes.
 
 For a real integration test (against live stack), use scripts/run-user-flow.sh.
 """

@@ -53,7 +53,7 @@ async def test_critic_sets_replan_confirm_wait():
                       "depends_on": [], "status": "pending"}]
     state["current_node_id"] = "n1"
     out = await c.run(state)
-    assert out["status"] == "awaiting_user"
+    assert out["status"] == "awaiting_human"
     assert out["wait_reason"] == "replan_confirm"
 
 

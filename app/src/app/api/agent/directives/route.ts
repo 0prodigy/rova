@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
   if (goalFetchErr || !goalRow) {
     return NextResponse.json({ error: "Goal not found" }, { status: 404 });
   }
-  if (!["active", "paused", "waiting_approval"].includes(goalRow.status ?? "")) {
+  if (!["active", "paused", "awaiting_human"].includes(goalRow.status ?? "")) {
     return NextResponse.json(
       { error: `Goal is not active (status: ${goalRow.status})` },
       { status: 409 }

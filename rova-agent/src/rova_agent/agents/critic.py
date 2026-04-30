@@ -127,7 +127,7 @@ class Critic(BaseExpertAgent):
                     "ts": datetime.now(timezone.utc).isoformat(),
                 }
 
-                new_status = "awaiting_user" if wait_reason == "replan_confirm" else "running"
+                new_status = "awaiting_human" if wait_reason == "replan_confirm" else "running"
                 return {
                     **state,
                     "plan": new_plan,

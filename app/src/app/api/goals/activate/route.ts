@@ -76,7 +76,7 @@ export async function POST(request: NextRequest) {
       .select("id")
       .eq("user_id", user.id)
       .eq("goal_id", goalRow.id)
-      .in("status", ["running", "waiting_approval"])
+      .in("status", ["running", "awaiting_human"])
       .limit(1)
       .maybeSingle();
 

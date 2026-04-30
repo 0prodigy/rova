@@ -50,10 +50,23 @@ class CopyCard(TypedDict):
 
 
 GoalKind = Literal["career", "social", "personal", "other"]
+# Canonical run-state enum (post-pivot). Mirrors the agent_run_status enum in
+# supabase/migrations/20260501000000_001_baseline.sql §4.2.
 GoalStatus = Literal[
-    "intake", "planning", "running", "awaiting_user", "blocked", "done", "failed"
+    "queued",
+    "intake",
+    "planning",
+    "running",
+    "awaiting_tool",
+    "awaiting_human",
+    "blocked",
+    "paused",
+    "done",
+    "failed",
+    "cancelled",
 ]
-WaitReason = Literal["intake", "prereq_fix", "approval", "replan_confirm"]
+# Canonical wait-reason enum. Mirrors agent_wait_reason in baseline §4.3.
+WaitReason = Literal["none", "intake", "prereq_fix", "approval", "replan_confirm"]
 
 
 class GoalState(TypedDict):

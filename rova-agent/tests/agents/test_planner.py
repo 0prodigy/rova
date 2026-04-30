@@ -56,7 +56,7 @@ async def test_planner_emits_valid_career_plan():
     assert out["plan"][0]["agent"] == "researcher"
     assert any(n["agent"] == "hitl_composer" for n in out["plan"])
     # No required values yet → planner asks for them
-    assert out["status"] == "awaiting_user"
+    assert out["status"] == "awaiting_human"
     assert out["wait_reason"] == "prereq_fix"
 
 
@@ -92,7 +92,7 @@ async def test_planner_retries_on_bad_json_then_succeeds():
     state = make_initial_state(run_id="r", user_id="u", goal_prompt="x", goal_kind="career")
     out = await p.run(state)
     assert calls["n"] == 2
-    assert out["status"] in ("running", "awaiting_user")
+    assert out["status"] in ("running", "awaiting_human")
     assert out["plan"]
 
 

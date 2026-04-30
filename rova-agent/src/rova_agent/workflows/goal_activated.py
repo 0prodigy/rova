@@ -4,7 +4,7 @@ Inngest function for `rova/goal.activated` (Wave E1).
 When `POST /api/goals/start` succeeds it emits `rova/goal.activated`. This
 function picks the event up, builds the real LangGraph (planner → researcher
 → executor → observer → critic → hitl_composer → learner), and drives it to
-the first interrupt point (typically `awaiting_user` after a card is composed).
+the first interrupt point (typically `awaiting_human` after a card is composed).
 
 The graph is checkpointed in Postgres so subsequent `card.confirmed` events
 resume the same thread.
