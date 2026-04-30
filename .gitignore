@@ -85,3 +85,6 @@ supabase/.temp/
 # Claude Code scheduler lock
 .claude/scheduled_tasks.lock
 .env.development.local
+
+# playwright-mcp browser snapshots/console logs (validator runs)
+.playwright-mcp/

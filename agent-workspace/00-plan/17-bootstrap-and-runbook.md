@@ -48,6 +48,7 @@ Copy `app/.env.example` → `app/.env.local`. Fill these (others are optional):
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon key | Public |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase service-role secret | Server-only. NEVER ship to browser |
 | `ANTHROPIC_API_KEY` | https://console.anthropic.com | Or `OPENAI_API_KEY` (one is enough) |
+| `PG_CRYPT_KEY` | `openssl rand -hex 32` | 32-byte hex secret for `pgp_sym_encrypt` of BYOK user_llm_keys (W2-T1, migration 003). MUST be set in BOTH `app/.env.local` AND `rova-agent/.env.local`. Rotating it invalidates every stored user key — there is no automated re-encryption path; users will need to re-paste keys. |
 
 ### 1.2 LiteLLM proxy (sole LLM egress; ADR-024)
 
