@@ -133,6 +133,20 @@ async def _heartbeat_run(*, run_id: str) -> str:
     current_thought = values.get("current_thought")
     raw_wait = values.get("wait_reason")
     wait_reason = raw_wait if raw_wait else "none"
+    # W2-T2: project canonical state.status onto the row. Without this,
+    # `agent_runs.status` stays at "running" forever after the graph
+    # naturally pauses at a HITL interrupt (status="awaiting_human"); the
+    # brief's success criterion `status IN ('awaiting_human','done')`
+    # depends on this projection. We only narrow status — never widen
+    # back to running from a terminal — by guarding the SET below.
+    canonical_status = values.get("status")
+    valid_statuses = {
+        "queued", "intake", "planning", "running",
+        "awaiting_tool", "awaiting_human", "blocked",
+        "paused", "done", "failed", "cancelled",
+    }
+    if canonical_status not in valid_statuses:
+        canonical_status = None
 
     update_sql = """
         UPDATE public.agent_runs
@@ -140,7 +154,8 @@ async def _heartbeat_run(*, run_id: str) -> str:
                current_node      = $2,
                current_step      = $3,
                current_thought   = $4,
-               wait_reason       = $5::agent_wait_reason
+               wait_reason       = $5::agent_wait_reason,
+               status            = COALESCE($6::agent_run_status, status)
          WHERE id = $1::uuid
     """
     from rova_agent.db import get_pool
@@ -149,6 +164,7 @@ async def _heartbeat_run(*, run_id: str) -> str:
         await conn.execute(
             update_sql,
             run_id, current_node, current_step, current_thought, wait_reason,
+            canonical_status,
         )
 
     if not next_tuple and not tasks:
