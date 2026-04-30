@@ -145,6 +145,18 @@ class Researcher(BaseExpertAgent):
         node = next((n for n in state.get("plan", []) if n["id"] == cur_id), None)
         intent = (node or {}).get("intent", state["goal_prompt"])
 
+        # W2-T2 fix: deterministic fleet plans set node.tool on researcher
+        # nodes (e.g. memory_search). Honor the preset tool — call it directly
+        # via the registry + arg builder. This skips the ReAct loop (which
+        # would otherwise spin up ChatOpenAI against LITELLM_BASE_URL and die
+        # on bare-metal stacks where the litellm container isn't running).
+        preset_tool = (node or {}).get("tool") if node else None
+        if preset_tool:
+            payload = await self._invoke_preset_tool(
+                tool_name=preset_tool, state=state,
+            )
+            return self._append_step(state, intent, payload)
+
         system = _load_prompt()
         user = f"Research question: {intent!r}\nReturn JSON object {{findings: [...]}} on the final turn."
 
@@ -158,7 +170,84 @@ class Researcher(BaseExpertAgent):
             logger.exception("researcher.error", error=str(e))
             payload = {"findings": [], "ok": False, "reason": f"{type(e).__name__}: {e}"}
 
-        ok = bool(payload.get("ok", True)) and bool(payload.get("findings"))
+        return self._append_step(state, intent, payload)
+
+    async def _invoke_preset_tool(self, *, tool_name: str, state: GoalState) -> dict:
+        """Call a preset tool directly (no ReAct, no LLM).
+
+        Returns a researcher-shaped payload {findings, ok, reason} so the rest
+        of the loop (observer, critic) sees a normal researcher step. For
+        non-`memory_search` tools the raw tool result is wrapped under
+        `findings: [{topic, summary, sources}]` for compatibility.
+        """
+        from rova_agent.agents.executor_args import build_args
+        from rova_agent.tools import TOOLS
+
+        tools_by_name = {t.name: t for t in TOOLS}
+        tool = tools_by_name.get(tool_name)
+        if tool is None:
+            return {"findings": [], "ok": False,
+                    "reason": f"unknown_tool:{tool_name}"}
+
+        args = build_args(tool_name, dict(state)) or {}
+        # Inject identity context (matches Executor._invoke_and_record).
+        try:
+            schema = getattr(tool, "args_schema", None)
+            fields = getattr(schema, "model_fields", {}) if schema else {}
+        except Exception:
+            fields = {}
+        for k, v in (("run_id", state["run_id"]), ("user_id", state["user_id"])):
+            if k in fields:
+                args[k] = v
+
+        try:
+            if hasattr(tool, "ainvoke"):
+                result = await tool.ainvoke(args)
+            else:
+                result = tool.invoke(args)
+        except Exception as e:
+            logger.exception("researcher.preset_tool.error",
+                              tool=tool_name, error=str(e))
+            return {"findings": [], "ok": False,
+                    "reason": f"{type(e).__name__}: {e}"}
+
+        # Normalize for memory_search → researcher findings shape.
+        if tool_name == "memory_search":
+            rows = result if isinstance(result, list) else (
+                result.get("results") if isinstance(result, dict) else []
+            )
+            findings = [
+                {
+                    "topic": (r.get("content") or "")[:120] if isinstance(r, dict) else str(r)[:120],
+                    "summary": (r.get("content") or "")[:280] if isinstance(r, dict) else str(r)[:280],
+                    "sources": [],
+                }
+                for r in (rows or [])
+            ]
+            # Distinguish "empty memory pool" from "tool failure" — observer
+            # would otherwise classify zero-finding outcomes as partial and
+            # the critic would loop replanning. A single sentinel finding
+            # tells the observer the researcher node ran successfully.
+            if not findings:
+                findings = [{
+                    "topic": "no prior memories",
+                    "summary": "memory_search returned 0 rows for this user; "
+                                "proceeding without prior context.",
+                    "sources": [],
+                }]
+            return {"findings": findings, "ok": True,
+                    "tool": tool_name, "raw": rows}
+        # Generic fallback: surface the tool result so downstream agents can use it.
+        return {"findings": [{
+            "topic": f"{tool_name} ran",
+            "summary": f"Preset tool {tool_name} completed.",
+            "sources": [],
+        }], "ok": True, "tool": tool_name, "raw": result}
+
+    def _append_step(self, state: GoalState, intent: str, payload: dict) -> GoalState:
+        ok = bool(payload.get("ok", True)) and (
+            bool(payload.get("findings")) or payload.get("raw") is not None
+        )
         step = {
             "step_id": f"researcher-{state.get('tick', 0)}",
             "agent": "researcher",

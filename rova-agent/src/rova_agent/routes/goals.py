@@ -296,7 +296,14 @@ async def start_goal(req: StartRequest) -> StartResponse:
         await client.send(inngest.Event(
             name="rova/goal.activated",
             data={"run_id": run_id, "user_id": req.user_id,
-                  "goal": req.goal_prompt, "params": req.required_values},
+                  "goal": req.goal_prompt,
+                  # W2-T2 fix: include goal_kind so the planner can fast-path
+                  # to deterministic plans. Without this, _drive_real_graph
+                  # falls back to "other" and the LLM planner runs (and the
+                  # researcher's ChatOpenAI hits the dead litellm:4000 host
+                  # on bare-metal stacks).
+                  "params": {"goal_kind": req.goal_kind,
+                              "required_values": req.required_values}},
         ))
     except Exception as e:
         logger.warning("goals.start.inngest_failed", error=str(e))
