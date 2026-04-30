@@ -58,7 +58,12 @@ export async function POST(request: NextRequest) {
   if (goalFetchErr || !goalRow) {
     return NextResponse.json({ error: "Goal not found" }, { status: 404 });
   }
-  if (!["active", "paused", "awaiting_human"].includes(goalRow.status ?? "")) {
+  // goals.status enum is pending|active|complete|failed|cancelled (per the
+  // 001 baseline migration). The previous check included "paused" and
+  // "awaiting_human" — those are agent_run_status values, never goals.status,
+  // so they were dead branches. Directives only make sense while the goal is
+  // active; complete/failed/cancelled are terminal and pending is pre-launch.
+  if (goalRow.status !== "active") {
     return NextResponse.json(
       { error: `Goal is not active (status: ${goalRow.status})` },
       { status: 409 }
