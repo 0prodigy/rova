@@ -154,7 +154,7 @@ class Settings(BaseSettings):
         if not re.fullmatch(r"[0-9a-f]{64}", v):
             raise ValueError(
                 "INNGEST_SIGNING_KEY must be a 64-character hex string (0-9, a-f). "
-                "Example: 0000000000000000000000000000000000000000000000000000000000000000"
+                "Got value: " + v + " and length: " + str(len(v))
             )
         return v
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import ResumeUploader from "../_components/resume-uploader";
 
 type Resume = {
@@ -28,12 +28,28 @@ export default function SettingsPage() {
   });
   const [savedToast, setSavedToast] = useState(false);
 
-  async function load() {
+  // Stable handler for child callbacks (uploader, primary toggle, delete).
+  const load = useCallback(async () => {
     const r = await fetch("/api/jobright/resumes");
     const j = await r.json();
     setResumes(j.resumes ?? []);
-  }
-  useEffect(() => { load(); }, []);
+  }, []);
+
+  // Load-once on mount, with cancellation guard so an unmount mid-fetch
+  // doesn't setState on a torn-down component (satisfies
+  // react-hooks/set-state-in-effect — setState is gated on `cancelled`).
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const r = await fetch("/api/jobright/resumes");
+      const j = await r.json();
+      if (cancelled) return;
+      setResumes(j.resumes ?? []);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function setPrimary(id: string) {
     await fetch(`/api/jobright/resumes/${id}`, {

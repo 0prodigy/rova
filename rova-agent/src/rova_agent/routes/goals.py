@@ -163,6 +163,47 @@ def _demo_plan(kind: str) -> list[dict]:
             {"id": "n2", "agent": "writer", "intent": "Draft posts as cards",
              "depends_on": ["n1"], "status": "pending"},
         ]
+    # ── Fleet CREATOR goal kinds (registered tools land in migration 039) ───
+    if kind == "creator_setup":
+        return [
+            {"id": "n1", "agent": "writer", "intent": "Build brand voice profile from samples",
+             "tool": "brand_voice_match",
+             "depends_on": [], "status": "running"},
+        ]
+    if kind == "creator_compose":
+        return [
+            {"id": "n1", "agent": "writer", "intent": "Generate per-platform drafts",
+             "tool": "post_compose",
+             "depends_on": [], "status": "running"},
+            {"id": "n2", "agent": "scorer", "intent": "Score and surface top draft",
+             "tool": "brand_voice_match",
+             "depends_on": ["n1"], "status": "pending"},
+        ]
+    if kind == "creator_adapt_post":
+        return [
+            {"id": "n1", "agent": "researcher", "intent": "Search swipe file for similar pattern",
+             "tool": "swipe_match",
+             "depends_on": [], "status": "running"},
+            {"id": "n2", "agent": "writer", "intent": "Adapt to user's voice",
+             "tool": "post_compose",
+             "depends_on": ["n1"], "status": "pending"},
+        ]
+    if kind == "creator_schedule_post":
+        return [
+            {"id": "n1", "agent": "executor", "intent": "Persist scheduled_at and emit Inngest schedule event",
+             "tool": "post_publish",
+             "depends_on": [], "status": "running"},
+        ]
+    # ── Fleet CAREER goal kind ──────────────────────────────────────────────
+    if kind == "portal_scan":
+        return [
+            {"id": "n1", "agent": "researcher", "intent": "Hit each enabled company's API/portal",
+             "tool": "portals_scan",
+             "depends_on": [], "status": "running"},
+            {"id": "n2", "agent": "executor", "intent": "Dedupe and persist new jobs rows",
+             "tool": "portals_scan",
+             "depends_on": ["n1"], "status": "pending"},
+        ]
     return [{"id": "n1", "agent": "executor", "intent": "Generic kickoff",
              "depends_on": [], "status": "running"}]
 
@@ -211,14 +252,16 @@ async def start_goal(req: StartRequest) -> StartResponse:
     run_id = str(uuid.uuid4())
     pool = await get_pool()
     async with pool.acquire() as conn:
-        # Ensure dev profile exists (FK target). No-op if already present.
+        # Ensure dev profile exists (FK target). No-op on any unique conflict
+        # (id OR email) — the email is namespaced by user_id so multiple dev
+        # profiles can coexist without colliding on the email unique key.
         await conn.execute(
             """
             INSERT INTO profiles (id, email, full_name)
             VALUES ($1::uuid, $2, $3)
-            ON CONFLICT (id) DO NOTHING
+            ON CONFLICT DO NOTHING
             """,
-            req.user_id, "dev@local", "Dev User",
+            req.user_id, f"dev-{req.user_id}@local", "Dev User",
         )
         await conn.execute(
             """

@@ -158,3 +158,31 @@ model_list:
       api_key: ${ANTHROPIC_API_KEY:-}
     model_info:
       description: "rova-classify fallback-2 — Claude Haiku 4.5"
+
+  # ── Embeddings ──────────────────────────────────────────────────────────────
+  # Two models — bare aliases match the strings used by callers
+  # (rova-agent/.../memory/embed.py and app/src/lib/pattern-bank/index.ts).
+  #
+  # text-embedding-004     — 768-dim,  Gemini. Used by `agent_memory_long`
+  #                          rows persisted before pattern_bank existed; ADR-005
+  #                          locked vector(768) so existing rows stay queryable.
+  # text-embedding-3-small — 1536-dim, OpenAI. Used by `pattern_bank.embedding`
+  #                          (migration 035) for pgvector recall.
+  # ─────────────────────────────────────────────────────────────────────────────
+  - model_name: text-embedding-004
+    litellm_params:
+      model: gemini/text-embedding-004
+      api_key: os.environ/GEMINI_API_KEY
+    model_info:
+      mode: embedding
+      output_vector_size: 768
+      description: "Gemini text-embedding-004 (768-dim) — agent_memory_long"
+
+  - model_name: text-embedding-3-small
+    litellm_params:
+      model: openai/text-embedding-3-small
+      api_key: os.environ/OPENAI_API_KEY
+    model_info:
+      mode: embedding
+      output_vector_size: 1536
+      description: "OpenAI text-embedding-3-small (1536-dim) — pattern_bank"

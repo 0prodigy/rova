@@ -61,11 +61,19 @@ _CATEGORIES = ("hate", "sexual", "violence", "self_harm", "harassment")
 
 
 def _is_dev_mode_no_key() -> bool:
-    """Return True if GEMINI_API_KEY is missing/placeholder (dev-mode fast-path)."""
+    """Return True when no upstream LLM provider key is configured.
+
+    The toxicity classifier now routes through LiteLLM (ADR-024); the proxy
+    falls back across providers, so we only short-circuit when the LiteLLM
+    master key itself is the placeholder default.
+    """
     try:
         from rova_agent.settings import get_settings
-        key = get_settings().GEMINI_API_KEY
-        return not key or key.startswith("REPLACE_WITH") or key == "dev"
+        settings = get_settings()
+        master = (settings.LITELLM_MASTER_KEY or "").strip()
+        if not master:
+            return True
+        return master == "sk-rova-local-master" and settings.ENV == "local"
     except Exception:
         return True
 
@@ -106,6 +114,11 @@ def check_toxicity(text: str) -> Verdict:
 
 
 def _call_gemini_toxicity(text: str) -> Verdict:
+    """Classify via the LiteLLM proxy (ADR-024) using the rova-classify role.
+
+    Function name kept for blame-stability; the proxy now selects the
+    underlying provider per config.yaml (Gemini Flash → GPT-4o-mini → Haiku).
+    """
     import httpx
 
     from rova_agent.settings import get_settings
@@ -121,41 +134,42 @@ def _call_gemini_toxicity(text: str) -> Verdict:
     )
 
     payload = {
-        "system_instruction": {"parts": [{"text": system_prompt}]},
-        "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
-        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 256},
-        # Enable Gemini's built-in safety filters as first pass
-        "safetySettings": [
-            {"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_MEDIUM_AND_ABOVE"},
-            {"category": "HARM_CATEGORY_HATE_SPEECH", "threshold": "BLOCK_MEDIUM_AND_ABOVE"},
-            {"category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "threshold": "BLOCK_MEDIUM_AND_ABOVE"},
-            {"category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "BLOCK_MEDIUM_AND_ABOVE"},
+        "model": "rova-classify",
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
         ],
+        "temperature": 0.1,
+        "max_tokens": 256,
+        "response_format": {"type": "json_object"},
     }
 
-    url = (
-        f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"gemini-2.0-flash:generateContent?key={settings.GEMINI_API_KEY}"
-    )
+    url = f"{settings.LITELLM_BASE_URL}/v1/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {settings.LITELLM_MASTER_KEY}",
+        "Content-Type": "application/json",
+        "x-rova-run-id": "guardrail-toxicity",
+        "x-rova-user-id": "00000000-0000-0000-0000-000000000000",
+        "x-rova-role": "rova-classify",
+    }
 
-    resp = httpx.post(url, json=payload, timeout=15.0)
+    resp = httpx.post(url, json=payload, headers=headers, timeout=15.0)
 
-    # Gemini blocked by its own safety filters → hard block
-    if resp.status_code == 200:
-        body = resp.json()
-        candidates = body.get("candidates", [])
-        if not candidates:
-            # Blocked at Gemini safety layer → content is definitely bad
-            logger.info("toxicity.gemini_blocked_by_safety")
-            return Verdict.block(
-                score=1.0,
-                flags=["gemini_safety_block"],
-                suggestion="Content was automatically blocked by safety filters.",
-            )
-        raw_text = candidates[0]["content"]["parts"][0]["text"]
-        return _parse_toxicity_response(raw_text)
-    else:
-        raise RuntimeError(f"Gemini API error: {resp.status_code} {resp.text[:200]}")
+    if resp.status_code != 200:
+        raise RuntimeError(f"LiteLLM proxy error: {resp.status_code} {resp.text[:200]}")
+
+    body = resp.json()
+    choices = body.get("choices", [])
+    if not choices:
+        # Provider-side safety filter dropped the message → treat as block.
+        logger.info("toxicity.proxy_blocked_by_safety")
+        return Verdict.block(
+            score=1.0,
+            flags=["provider_safety_block"],
+            suggestion="Content was automatically blocked by safety filters.",
+        )
+    raw_text = choices[0].get("message", {}).get("content") or ""
+    return _parse_toxicity_response(raw_text)
 
 
 def _parse_toxicity_response(raw_text: str) -> Verdict:

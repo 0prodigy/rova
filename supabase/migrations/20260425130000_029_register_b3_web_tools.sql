@@ -62,7 +62,7 @@ VALUES
     (
         'click_element',
         '1.0.0',
-        'web-browse',
+        'web',
         'Click on an element in the browser using a CSS selector.',
         'rova_agent.tools.web:_LazyPlaywrightTool',
         true,
@@ -73,7 +73,7 @@ VALUES
     (
         'navigate_browser',
         '1.0.0',
-        'web-browse',
+        'web',
         'Navigate the browser to a URL.',
         'rova_agent.tools.web:_LazyPlaywrightTool',
         true,
@@ -84,7 +84,7 @@ VALUES
     (
         'previous_webpage',
         '1.0.0',
-        'web-browse',
+        'web',
         'Navigate back to the previous webpage in browser history.',
         'rova_agent.tools.web:_LazyPlaywrightTool',
         true,
@@ -95,7 +95,7 @@ VALUES
     (
         'extract_text',
         '1.0.0',
-        'web-browse',
+        'web',
         'Extract all text content from the current webpage.',
         'rova_agent.tools.web:_LazyPlaywrightTool',
         true,
@@ -106,7 +106,7 @@ VALUES
     (
         'extract_hyperlinks',
         '1.0.0',
-        'web-browse',
+        'web',
         'Extract all hyperlinks (href + text) from the current webpage.',
         'rova_agent.tools.web:_LazyPlaywrightTool',
         true,
@@ -117,7 +117,7 @@ VALUES
     (
         'get_elements',
         '1.0.0',
-        'web-browse',
+        'web',
         'Get elements from the current webpage matching a CSS selector.',
         'rova_agent.tools.web:_LazyPlaywrightTool',
         true,
@@ -128,7 +128,7 @@ VALUES
     (
         'current_webpage',
         '1.0.0',
-        'web-browse',
+        'web',
         'Return the URL of the current webpage in the browser.',
         'rova_agent.tools.web:_LazyPlaywrightTool',
         true,

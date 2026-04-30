@@ -33,11 +33,21 @@ export default async function DigestPage() {
 
       <section>
         <h2 className="text-lg font-semibold mb-3">Today&apos;s top 5 matches</h2>
-        <div className="grid gap-3 md:grid-cols-2">
-          {top.slice(0, 5).map((m) => (
-            <JobCard key={m.id} match={m} />
-          ))}
-        </div>
+        {top.length === 0 ? (
+          <p className="text-sm text-[var(--text-3)]">
+            No matches yet — upload your resume on{" "}
+            <a href="/jobright/onboarding" className="text-[var(--teal)] hover:underline">
+              /jobright/onboarding
+            </a>
+            .
+          </p>
+        ) : (
+          <div className="grid gap-3 md:grid-cols-2">
+            {top.slice(0, 5).map((m) => (
+              <JobCard key={m.id} match={m} />
+            ))}
+          </div>
+        )}
       </section>
 
       <section>

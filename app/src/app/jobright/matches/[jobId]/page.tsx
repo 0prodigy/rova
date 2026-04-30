@@ -7,6 +7,7 @@
  */
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import Link from "next/link";
 import MatchScoreBar from "../../_components/match-score-bar";
 import type { JobMatch } from "@/lib/jobright-mock";
 
@@ -15,13 +16,54 @@ export default function MatchDetailPage() {
   const [match, setMatch] = useState<JobMatch | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [scoreBusy, setScoreBusy] = useState(false);
+  const [dimensions, setDimensions] = useState<
+    { dimension: string; weight: number; raw_score: number; weighted_score: number; rationale: string | null }[] | null
+  >(null);
 
   useEffect(() => {
     if (!params?.jobId) return;
+    setLoading(true);
     fetch(`/api/jobright/matches/${params.jobId}`)
-      .then((r) => r.json())
-      .then((j) => setMatch(j.match));
+      .then(async (r) => {
+        if (!r.ok) {
+          setLoadError(`Match not found (HTTP ${r.status}).`);
+          return null;
+        }
+        return r.json();
+      })
+      .then((j) => {
+        if (j?.match) setMatch(j.match);
+        if (j?.dimensions) setDimensions(j.dimensions);
+      })
+      .catch((e) =>
+        setLoadError(e instanceof Error ? e.message : "Failed to load match."),
+      )
+      .finally(() => setLoading(false));
   }, [params?.jobId]);
+
+  async function recomputeScore() {
+    if (!match) return;
+    setScoreBusy(true);
+    setToast(null);
+    try {
+      const r = await fetch(`/api/jobright/score/${match.id}`, { method: "POST" });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setToast(j.error ?? `Score unavailable (HTTP ${r.status}).`);
+      } else {
+        setToast(`Re-scored — ${Math.round(j.score)} / 100.`);
+        // Refresh dimensions if API returned them.
+        if (j.dimensions) setDimensions(j.dimensions);
+      }
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : "Network error.");
+    } finally {
+      setScoreBusy(false);
+    }
+  }
 
   async function fireGoal(kind: string, prompt: string) {
     if (!match) return;
@@ -89,6 +131,26 @@ export default function MatchDetailPage() {
     setBusy(null);
   }
 
+  if (loading) {
+    return (
+      <main className="space-y-4" aria-busy="true">
+        <div className="h-10 w-1/2 rounded-md bg-[var(--bg-2)] animate-pulse" />
+        <div className="h-4 w-1/3 rounded-md bg-[var(--bg-2)] animate-pulse" />
+        <div className="h-32 rounded-xl border border-white/10 bg-[var(--bg-2)] animate-pulse" />
+      </main>
+    );
+  }
+  if (loadError) {
+    return (
+      <main className="space-y-4">
+        <h1 className="font-display text-2xl">Match unavailable</h1>
+        <p className="text-sm text-[var(--text-2)]" role="alert">{loadError}</p>
+        <Link href="/jobright/matches" className="text-sm text-[var(--teal)] hover:underline">
+          ← Back to matches
+        </Link>
+      </main>
+    );
+  }
   if (!match) return <p className="text-sm text-[var(--text-2)]">Loading…</p>;
 
   return (
@@ -122,7 +184,16 @@ export default function MatchDetailPage() {
       </section>
 
       <section className="rounded-xl border border-white/10 bg-[var(--bg-2)] p-5">
-        <h2 className="text-lg font-semibold mb-3">Match breakdown</h2>
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-lg font-semibold">Skill match</h2>
+          <button
+            onClick={recomputeScore}
+            disabled={scoreBusy}
+            className="rounded-md border border-white/10 px-3 py-1 text-xs hover:bg-white/5 disabled:opacity-50"
+          >
+            {scoreBusy ? "Scoring…" : "Re-score (10 dimensions)"}
+          </button>
+        </div>
         <ul className="space-y-2">
           {match.skills.map((s) => (
             <li key={s.name} className="flex items-center justify-between text-sm">
@@ -136,6 +207,37 @@ export default function MatchDetailPage() {
           ))}
         </ul>
       </section>
+
+      {dimensions && dimensions.length > 0 && (
+        <section className="rounded-xl border border-white/10 bg-[var(--bg-2)] p-5">
+          <h2 className="text-lg font-semibold mb-3">10-dimension breakdown</h2>
+          <table className="w-full text-sm">
+            <caption className="sr-only">
+              Dimension-by-dimension scoring for this match.
+            </caption>
+            <thead className="text-xs uppercase tracking-wider text-[var(--text-3)]">
+              <tr>
+                <th scope="col" className="text-left py-2">Dimension</th>
+                <th scope="col" className="text-right py-2">Weight</th>
+                <th scope="col" className="text-right py-2">Raw</th>
+                <th scope="col" className="text-right py-2">Weighted</th>
+                <th scope="col" className="text-left py-2">Rationale</th>
+              </tr>
+            </thead>
+            <tbody>
+              {dimensions.map((d) => (
+                <tr key={d.dimension} className="border-t border-white/8 align-top">
+                  <td className="py-2 capitalize">{d.dimension.replace(/_/g, " ")}</td>
+                  <td className="py-2 text-right tabular-nums">{d.weight.toFixed(2)}</td>
+                  <td className="py-2 text-right tabular-nums">{d.raw_score.toFixed(2)}</td>
+                  <td className="py-2 text-right tabular-nums">{d.weighted_score.toFixed(2)}</td>
+                  <td className="py-2 text-xs text-[var(--text-2)]">{d.rationale ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
 
       <section className="grid gap-3 md:grid-cols-2">
         <ActionBtn

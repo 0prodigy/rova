@@ -1,0 +1,541 @@
+# Source: https://github.com/santifer/career-ops/blob/main/templates/portals.example.yml
+# License: MIT (career-ops). Imported verbatim 2026-04-30 for Rova platform seed.
+# Use this as the source-of-truth seed for the `companies` table in migration 036.
+# Each tracked_company entry maps to one row in `companies` (name, careers_url, api token, archetype).
+
+# Portal Scanner Configuration
+# Used by /career-ops scan to discover new offers automatically.
+#
+# Strategy (3 levels):
+#   1. Playwright -> careers_url of each company (real-time, reliable)
+#   2. Greenhouse API -> structured JSON (fast, Greenhouse-only)
+#   3. WebSearch with site: filters (broad discovery, may be stale)
+
+title_filter:
+  positive:
+    - "AI"
+    - "ML"
+    - "LLM"
+    - "Agent"
+    - "Agentic"
+    - "GenAI"
+    - "Generative AI"
+    - "NLP"
+    - "LLMOps"
+    - "MLOps"
+    - "Voice AI"
+    - "Conversational AI"
+    - "Speech"
+    - "KI"
+    - "Künstliche Intelligenz"
+    - "KI Engineer"
+    - "KI Trainer"
+    - "Dozent"
+    - "Weiterbildung"
+    - "Platform Engineer"
+    - "Solutions Architect"
+    - "Solutions Engineer"
+    - "Forward Deployed"
+    - "Deployed Engineer"
+    - "Customer Engineer"
+    - "Integration Engineer"
+    - "Product Manager"
+    - "Technical PM"
+    - "Automation"
+    - "Hyperautomation"
+    - "Low-Code"
+    - "No-Code"
+    - "GTM Engineer"
+    - "RevOps"
+    - "Business Systems"
+    - "Internal Tools"
+    - "Transformation"
+  negative:
+    - "Junior"
+    - "Intern"
+    - ".NET"
+    - "Java "
+    - "iOS"
+    - "Android"
+    - "PHP"
+    - "Ruby"
+    - "Embedded"
+    - "Firmware"
+    - "FPGA"
+    - "ASIC"
+    - "Blockchain"
+    - "Web3"
+    - "Crypto"
+    - "Salesforce Admin"
+    - "SAP "
+    - "Oracle EBS"
+    - "Mainframe"
+    - "COBOL"
+  seniority_boost:
+    - "Senior"
+    - "Staff"
+    - "Principal"
+    - "Lead"
+    - "Head"
+    - "Director"
+
+tracked_companies:
+
+  # AI Labs & LLM providers
+  - name: Anthropic
+    archetype: ai-lab
+    careers_url: https://job-boards.greenhouse.io/anthropic
+    greenhouse_token: anthropic
+    api: https://boards-api.greenhouse.io/v1/boards/anthropic/jobs
+
+  - name: OpenAI
+    archetype: ai-lab
+    careers_url: https://openai.com/careers
+    scan_method: websearch
+
+  # Voice AI & Conversational AI
+  - name: PolyAI
+    archetype: voice-ai
+    careers_url: https://job-boards.eu.greenhouse.io/polyai
+    greenhouse_token: polyai
+    api: https://boards-api.greenhouse.io/v1/boards/polyai/jobs
+    notes: "UK. Voice AI for enterprise contact centers."
+
+  - name: Parloa
+    archetype: voice-ai
+    careers_url: https://job-boards.eu.greenhouse.io/parloa
+    greenhouse_token: parloa
+    api: https://boards-api.greenhouse.io/v1/boards/parloa/jobs
+    notes: "Berlin EMEA. Voice AI enterprise."
+
+  - name: Intercom
+    archetype: customer-ai
+    careers_url: https://job-boards.greenhouse.io/intercom
+    greenhouse_token: intercom
+    api: https://boards-api.greenhouse.io/v1/boards/intercom/jobs
+    notes: "Dublin EMEA. Fin AI agent."
+
+  - name: Hume AI
+    archetype: voice-ai
+    careers_url: https://job-boards.greenhouse.io/humeai
+    greenhouse_token: humeai
+    api: https://boards-api.greenhouse.io/v1/boards/humeai/jobs
+
+  - name: ElevenLabs
+    archetype: voice-ai
+    careers_url: https://jobs.ashbyhq.com/elevenlabs
+    ashby_slug: elevenlabs
+
+  - name: Deepgram
+    archetype: voice-ai
+    careers_url: https://jobs.ashbyhq.com/deepgram
+    ashby_slug: deepgram
+
+  - name: Vapi
+    archetype: voice-ai
+    careers_url: https://jobs.ashbyhq.com/vapi
+    ashby_slug: vapi
+
+  - name: Bland AI
+    archetype: voice-ai
+    careers_url: https://jobs.ashbyhq.com/bland
+    ashby_slug: bland
+
+  # AI-native platforms (FDE/SA teams)
+  - name: Retool
+    archetype: dev-tools
+    careers_url: https://retool.com/careers
+
+  - name: Airtable
+    archetype: no-code
+    careers_url: https://job-boards.greenhouse.io/airtable
+    greenhouse_token: airtable
+
+  - name: Vercel
+    archetype: dev-tools
+    careers_url: https://job-boards.greenhouse.io/vercel
+    greenhouse_token: vercel
+
+  - name: Temporal
+    archetype: workflow
+    careers_url: https://job-boards.greenhouse.io/temporal
+    greenhouse_token: temporal
+
+  - name: Arize AI
+    archetype: llmops
+    careers_url: https://job-boards.greenhouse.io/arizeai
+    greenhouse_token: arizeai
+
+  - name: RunPod
+    archetype: ai-infra
+    careers_url: https://job-boards.greenhouse.io/runpod
+    greenhouse_token: runpod
+
+  - name: Glean
+    archetype: enterprise-ai
+    careers_url: https://job-boards.greenhouse.io/gleanwork
+    greenhouse_token: gleanwork
+
+  # Contact Center AI & CX
+  - name: Ada
+    archetype: customer-ai
+    careers_url: https://job-boards.greenhouse.io/ada
+
+  - name: Sierra
+    archetype: customer-ai
+    careers_url: https://jobs.ashbyhq.com/sierra
+    ashby_slug: sierra
+
+  - name: Decagon
+    archetype: customer-ai
+    careers_url: https://jobs.ashbyhq.com/decagon
+    ashby_slug: decagon
+
+  - name: Talkdesk
+    archetype: contact-center
+    careers_url: https://www.talkdesk.com/careers
+
+  - name: Twilio
+    archetype: comms-infra
+    careers_url: https://www.twilio.com/en-us/company/jobs
+
+  - name: Dialpad
+    archetype: voice-ai
+    careers_url: https://www.dialpad.com/careers
+
+  - name: Gong
+    archetype: revenue-intel
+    careers_url: https://www.gong.io/careers
+
+  - name: Genesys
+    archetype: contact-center
+    careers_url: https://www.genesys.com/careers
+
+  - name: Salesforce
+    archetype: enterprise-ai
+    careers_url: https://careers.salesforce.com
+
+  # AI infra & LLMOps
+  - name: Langfuse
+    archetype: llmops
+    careers_url: https://langfuse.com/careers
+
+  - name: Lindy
+    archetype: agentic
+    careers_url: https://jobs.ashbyhq.com/lindy
+    ashby_slug: lindy
+
+  - name: Cognigy
+    archetype: conv-ai
+    careers_url: https://careers.cognigy.com
+
+  - name: Speechmatics
+    archetype: voice-ai
+    careers_url: https://job-boards.greenhouse.io/speechmatics
+    greenhouse_token: speechmatics
+
+  # No-Code/Low-Code & Automation
+  - name: n8n
+    archetype: automation
+    careers_url: https://jobs.ashbyhq.com/n8n
+    ashby_slug: n8n
+
+  - name: Zapier
+    archetype: automation
+    careers_url: https://jobs.ashbyhq.com/zapier
+    ashby_slug: zapier
+
+  - name: Make.com
+    archetype: automation
+    careers_url: https://www.make.com/en/careers
+
+  - name: Boomi
+    archetype: integration
+    careers_url: https://job-boards.greenhouse.io/boomilp
+    greenhouse_token: boomilp
+
+  # Ashby-based (Playwright direct)
+  - name: Cohere
+    archetype: ai-lab
+    careers_url: https://jobs.ashbyhq.com/cohere
+    ashby_slug: cohere
+
+  - name: LangChain
+    archetype: dev-tools
+    careers_url: https://jobs.ashbyhq.com/langchain
+    ashby_slug: langchain
+
+  - name: Pinecone
+    archetype: ai-infra
+    careers_url: https://jobs.ashbyhq.com/pinecone
+    ashby_slug: pinecone
+
+  # Lever-based
+  - name: Mistral AI
+    archetype: ai-lab
+    careers_url: https://jobs.lever.co/mistral
+    lever_slug: mistral
+
+  - name: Weights & Biases
+    archetype: mlops
+    careers_url: https://jobs.lever.co/wandb
+    lever_slug: wandb
+
+  - name: Palantir
+    archetype: enterprise-ai
+    careers_url: https://jobs.lever.co/palantir
+    lever_slug: palantir
+
+  # Canada / Vancouver
+  - name: Later
+    archetype: creator-tools
+    careers_url: https://job-boards.greenhouse.io/later
+    greenhouse_token: later
+
+  - name: Hootsuite
+    archetype: creator-tools
+    careers_url: https://job-boards.greenhouse.io/hootsuite
+    greenhouse_token: hootsuite
+
+  - name: Klue
+    archetype: comp-intel
+    careers_url: https://jobs.ashbyhq.com/klue
+    ashby_slug: klue
+
+  - name: Sanctuary AI
+    archetype: robotics
+    careers_url: https://jobs.lever.co/sanctuary
+    lever_slug: sanctuary
+
+  # European
+  - name: Factorial
+    archetype: hr-saas
+    careers_url: https://job-boards.greenhouse.io/factorial
+    greenhouse_token: factorial
+
+  - name: Attio
+    archetype: ai-crm
+    careers_url: https://jobs.ashbyhq.com/attio
+    ashby_slug: attio
+
+  - name: Tinybird
+    archetype: data-platform
+    careers_url: https://jobs.ashbyhq.com/tinybird
+    ashby_slug: tinybird
+
+  - name: Travelperk
+    archetype: travel
+    careers_url: https://jobs.ashbyhq.com/travelperk
+    ashby_slug: travelperk
+
+  # DACH
+  - name: Aleph Alpha
+    archetype: ai-lab
+    careers_url: https://jobs.ashbyhq.com/AlephAlpha
+    ashby_slug: AlephAlpha
+
+  - name: DeepL
+    archetype: ai-lab
+    careers_url: https://jobs.ashbyhq.com/DeepL
+    ashby_slug: DeepL
+
+  - name: Black Forest Labs
+    archetype: gen-media
+    careers_url: https://job-boards.greenhouse.io/blackforestlabs
+    greenhouse_token: blackforestlabs
+
+  - name: Helsing
+    archetype: defense-ai
+    careers_url: https://job-boards.greenhouse.io/helsing
+    greenhouse_token: helsing
+
+  - name: Celonis
+    archetype: process-intel
+    careers_url: https://job-boards.greenhouse.io/celonis
+    greenhouse_token: celonis
+
+  - name: Contentful
+    archetype: cms
+    careers_url: https://job-boards.greenhouse.io/contentful
+    greenhouse_token: contentful
+
+  - name: GetYourGuide
+    archetype: travel
+    careers_url: https://job-boards.greenhouse.io/getyourguide
+    greenhouse_token: getyourguide
+
+  - name: HelloFresh
+    archetype: marketplace
+    careers_url: https://job-boards.greenhouse.io/hellofresh
+    greenhouse_token: hellofresh
+
+  - name: N26
+    archetype: fintech
+    careers_url: https://job-boards.greenhouse.io/n26
+    greenhouse_token: n26
+
+  - name: Trade Republic
+    archetype: fintech
+    careers_url: https://job-boards.greenhouse.io/traderepublicbank
+    greenhouse_token: traderepublicbank
+
+  - name: SumUp
+    archetype: fintech
+    careers_url: https://job-boards.greenhouse.io/sumup
+    greenhouse_token: sumup
+
+  - name: Qonto
+    archetype: fintech
+    careers_url: https://jobs.lever.co/qonto
+    lever_slug: qonto
+
+  - name: Forto
+    archetype: logistics
+    careers_url: https://jobs.lever.co/forto
+    lever_slug: forto
+
+  # Switzerland / Austria AI
+  - name: Lakera
+    archetype: ai-security
+    careers_url: https://jobs.ashbyhq.com/lakera.ai
+    ashby_slug: lakera.ai
+
+  - name: Scandit
+    archetype: computer-vision
+    careers_url: https://job-boards.greenhouse.io/scandit
+    greenhouse_token: scandit
+
+  - name: Cradle
+    archetype: bio-ai
+    careers_url: https://jobs.ashbyhq.com/cradlebio
+    ashby_slug: cradlebio
+
+  # France
+  - name: Hugging Face
+    archetype: ai-lab
+    careers_url: https://apply.workable.com/huggingface/
+    workable_slug: huggingface
+
+  - name: Photoroom
+    archetype: gen-media
+    careers_url: https://jobs.ashbyhq.com/photoroom
+    ashby_slug: photoroom
+
+  - name: Pigment
+    archetype: planning-ai
+    careers_url: https://jobs.lever.co/pigment
+    lever_slug: pigment
+
+  # UK & Ireland
+  - name: Wayve
+    archetype: autonomy
+    careers_url: https://job-boards.greenhouse.io/wayve
+    greenhouse_token: wayve
+
+  - name: Isomorphic Labs
+    archetype: bio-ai
+    careers_url: https://job-boards.greenhouse.io/isomorphiclabs
+    greenhouse_token: isomorphiclabs
+
+  - name: PhysicsX
+    archetype: scientific-ai
+    careers_url: https://job-boards.greenhouse.io/physicsx
+    greenhouse_token: physicsx
+
+  - name: Stability AI
+    archetype: gen-media
+    careers_url: https://job-boards.greenhouse.io/stabilityai
+    greenhouse_token: stabilityai
+
+  - name: Synthesia
+    archetype: gen-video
+    careers_url: https://jobs.ashbyhq.com/synthesia
+    ashby_slug: synthesia
+
+  - name: Faculty
+    archetype: applied-ai
+    careers_url: https://jobs.ashbyhq.com/faculty
+    ashby_slug: faculty
+
+  - name: Causaly
+    archetype: bio-ai
+    careers_url: https://jobs.ashbyhq.com/causaly
+    ashby_slug: causaly
+
+  # Nordics
+  - name: Lovable
+    archetype: ai-app-builder
+    careers_url: https://jobs.ashbyhq.com/lovable
+    ashby_slug: lovable
+
+  - name: Legora
+    archetype: legal-ai
+    careers_url: https://jobs.ashbyhq.com/legora
+    ashby_slug: legora
+
+  - name: Spotify
+    archetype: media
+    careers_url: https://jobs.lever.co/spotify
+    lever_slug: spotify
+
+  - name: Vinted
+    archetype: marketplace
+    careers_url: https://jobs.lever.co/vinted
+    lever_slug: vinted
+
+  # Iberia
+  - name: Amplemarket
+    archetype: ai-sales
+    careers_url: https://job-boards.greenhouse.io/amplemarket
+    greenhouse_token: amplemarket
+
+  # Dev Tools / AI Infra
+  - name: Perplexity
+    archetype: ai-search
+    careers_url: https://jobs.ashbyhq.com/perplexity
+    ashby_slug: perplexity
+
+  - name: Clay Labs
+    archetype: ai-gtm
+    careers_url: https://jobs.ashbyhq.com/claylabs
+    ashby_slug: claylabs
+
+  - name: Runway
+    archetype: gen-video
+    careers_url: https://job-boards.greenhouse.io/runwayml
+    greenhouse_token: runwayml
+
+  - name: Hightouch
+    archetype: data-activation
+    careers_url: https://job-boards.greenhouse.io/hightouch
+    greenhouse_token: hightouch
+
+  - name: WorkOS
+    archetype: dev-tools
+    careers_url: https://jobs.ashbyhq.com/workos
+    ashby_slug: workos
+
+  - name: Supabase
+    archetype: dev-tools
+    careers_url: https://jobs.ashbyhq.com/supabase
+    ashby_slug: supabase
+
+  - name: Resend
+    archetype: dev-tools
+    careers_url: https://jobs.ashbyhq.com/resend
+    ashby_slug: resend
+
+  - name: Clerk
+    archetype: dev-tools
+    careers_url: https://jobs.ashbyhq.com/clerk
+    ashby_slug: clerk
+
+  - name: Inngest
+    archetype: workflow
+    careers_url: https://jobs.ashbyhq.com/inngest
+    ashby_slug: inngest
+
+  - name: PlanetScale
+    archetype: dev-tools
+    careers_url: https://job-boards.greenhouse.io/planetscale
+    greenhouse_token: planetscale

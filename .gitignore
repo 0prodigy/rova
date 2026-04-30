@@ -84,3 +84,4 @@ supabase/.temp/
 
 # Claude Code scheduler lock
 .claude/scheduled_tasks.lock
+.env.development.local

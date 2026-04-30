@@ -17,6 +17,13 @@ export async function POST(req: NextRequest) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...body, user_id: userId }),
   });
-  const json = await r.json();
-  return NextResponse.json(json, { status: r.status });
+  const text = await r.text();
+  try {
+    return NextResponse.json(JSON.parse(text), { status: r.status });
+  } catch {
+    return NextResponse.json(
+      { error: "agent_error", status: r.status, message: text.slice(0, 500) },
+      { status: r.status >= 400 ? r.status : 502 },
+    );
+  }
 }

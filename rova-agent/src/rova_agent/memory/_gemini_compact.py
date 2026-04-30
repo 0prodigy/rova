@@ -1,51 +1,51 @@
 """
 Light LLM summarisation helper for compact_short().
 
-Separated to avoid circular imports between store.py and settings.py.
+Routes through the LiteLLM proxy (ADR-024) via rova_agent.llm.llm_chat.
+Separated from store.py to avoid circular imports between store.py and settings.py.
 """
 
 from __future__ import annotations
 
-import httpx
-import json
+import structlog
+
+from rova_agent.llm import llm_chat
+
+logger = structlog.get_logger(__name__)
 
 
 async def compact_text(raw: str) -> str:
     """
-    Use Gemini Flash to summarise a set of short-term memory items.
+    Use the rova-classify LiteLLM role to summarise short-term memory items.
 
-    Returns the summary string. If the API call fails, the caller falls back
-    to truncation — no exception should propagate.
+    Returns the summary string. If the LLM call fails, the caller falls back
+    to truncation — no exception should propagate from here on a sane path.
     """
-    from rova_agent.settings import get_settings
-    settings = get_settings()
-    api_key = settings.GEMINI_API_KEY
+    messages = [
+        {
+            "role": "user",
+            "content": (
+                "Summarise the following agent working memory items into a "
+                "concise paragraph (≤200 words). Keep facts, discard duplication.\n\n"
+                + raw
+            ),
+        }
+    ]
 
-    url = (
-        "https://generativelanguage.googleapis.com/v1beta/models/"
-        f"gemini-2.0-flash:generateContent?key={api_key}"
-    )
-    payload = {
-        "contents": [
-            {
-                "role": "user",
-                "parts": [
-                    {
-                        "text": (
-                            "Summarise the following agent working memory items into a concise "
-                            "paragraph (≤200 words). Keep facts, discard duplication.\n\n"
-                            + raw
-                        )
-                    }
-                ],
-            }
-        ],
-        "generationConfig": {"maxOutputTokens": 300, "temperature": 0.2},
-    }
-
-    async with httpx.AsyncClient(timeout=20.0) as client:
-        resp = await client.post(url, json=payload)
-        resp.raise_for_status()
-
-    data = resp.json()
-    return data["candidates"][0]["content"]["parts"][0]["text"].strip()
+    try:
+        return (
+            await llm_chat(
+                run_id="memory-compact",
+                user_id="00000000-0000-0000-0000-000000000000",
+                role="rova-classify",
+                messages=messages,
+                max_tokens=300,
+                temperature=0.2,
+            )
+        ).strip()
+    except Exception as exc:
+        logger.warning("memory.compact.failed", error=str(exc))
+        # Caller (store.compact_short) treats any error as a signal to fall
+        # back to truncation; re-raise so the caller's existing try/except
+        # path runs.
+        raise

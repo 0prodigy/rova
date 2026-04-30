@@ -21,10 +21,10 @@ import json
 from typing import Any
 from uuid import UUID
 
-import httpx
 import structlog
 from opentelemetry import trace as otel_trace
 
+from rova_agent.llm import llm_chat
 from rova_agent.memory.schema import MemoryKind, MemoryWrite
 from rova_agent.memory import store
 
@@ -71,6 +71,7 @@ async def reflect_and_learn(
         # 2. LLM reflection for lessons + outcome deltas
         lessons, outcome_deltas = await _llm_reflect(
             run_id=run_id,
+            user_id=user_id,
             goal=goal,
             observations=observations,
         )
@@ -190,6 +191,7 @@ def _extract_corrections(
 async def _llm_reflect(
     *,
     run_id: UUID,
+    user_id: UUID,
     goal: str,
     observations: list[dict[str, Any]],
 ) -> tuple[list[str], list[str]]:
@@ -229,31 +231,19 @@ Rules:
 """
 
     try:
-        from rova_agent.settings import get_settings
-        settings = get_settings()
-        api_key = settings.GEMINI_API_KEY
-
-        url = (
-            "https://generativelanguage.googleapis.com/v1beta/models/"
-            f"gemini-2.0-flash:generateContent?key={api_key}"
+        # Route through LiteLLM proxy (ADR-024). The classify role maps to
+        # Gemini Flash → GPT-4o-mini → Claude Haiku per config.yaml.
+        raw_text = await llm_chat(
+            run_id=str(run_id),
+            user_id=str(user_id),
+            role="rova-classify",
+            messages=[{"role": "user", "content": prompt}],
+            max_tokens=1024,
+            temperature=0.3,
+            response_format={"type": "json_object"},
         )
-        payload = {
-            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-            "generationConfig": {
-                "maxOutputTokens": 1024,
-                "temperature": 0.3,
-                "responseMimeType": "application/json",
-            },
-        }
 
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            resp = await client.post(url, json=payload)
-            resp.raise_for_status()
-
-        data = resp.json()
-        raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
-
-        # Parse JSON (responseMimeType=application/json should guarantee valid JSON)
+        # Parse JSON (response_format=json_object should guarantee valid JSON)
         result = json.loads(raw_text)
         lessons = result.get("lessons", [])
         outcome_deltas = result.get("outcome_deltas", [])

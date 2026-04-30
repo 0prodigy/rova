@@ -32,22 +32,33 @@ export default function MatchesPage() {
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const sentinel = useRef<HTMLDivElement>(null);
 
+  const [error, setError] = useState<string | null>(null);
+
   const load = useCallback(
     async (reset = false) => {
       if (loading) return;
       const c = reset ? 0 : cursor;
       if (c === null) return;
       setLoading(true);
-      const qs = new URLSearchParams({
-        cursor: String(c),
-        page_size: "16",
-        ...filters,
-      });
-      const r = await fetch(`/api/jobright/matches?${qs.toString()}`);
-      const j = await r.json();
-      setMatches((prev) => (reset ? j.matches : [...prev, ...j.matches]));
-      setCursor(j.next_cursor);
-      setLoading(false);
+      setError(null);
+      try {
+        const qs = new URLSearchParams({
+          cursor: String(c),
+          page_size: "16",
+          ...filters,
+        });
+        const r = await fetch(`/api/jobright/matches?${qs.toString()}`);
+        if (!r.ok) {
+          throw new Error(`Match feed unavailable (HTTP ${r.status}).`);
+        }
+        const j = await r.json();
+        setMatches((prev) => (reset ? (j.matches ?? []) : [...prev, ...(j.matches ?? [])]));
+        setCursor(j.next_cursor ?? null);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Failed to load matches.");
+      } finally {
+        setLoading(false);
+      }
     },
     [cursor, filters, loading],
   );
@@ -81,16 +92,57 @@ export default function MatchesPage() {
 
       <FiltersBar filters={filters} onChange={setFilters} />
 
-      <div className="grid gap-3 md:grid-cols-2">
-        {matches.map((m) => (
-          <JobCard key={m.id} match={m} />
-        ))}
-      </div>
+      {error && (
+        <div
+          role="alert"
+          className="rounded-xl border border-[var(--red)]/40 bg-[var(--red)]/10 p-3 text-sm text-[var(--red)]"
+        >
+          {error}
+        </div>
+      )}
 
-      <div ref={sentinel} className="h-12 text-center text-xs text-[var(--text-3)]">
-        {loading ? "Loading…" : cursor === null ? "End of results" : ""}
-      </div>
+      {loading && matches.length === 0 ? (
+        <SkeletonGrid />
+      ) : !loading && matches.length === 0 ? (
+        <div
+          data-testid="matches-empty-state"
+          className="rounded-xl border border-white/10 bg-[var(--bg-2)] p-8 text-center text-sm text-[var(--text-2)]"
+        >
+          <p className="mb-3">No matches yet — your resume is uploaded but the match pipeline hasn&apos;t produced results.</p>
+          <p>
+            <a href="/jobright" className="text-[var(--teal)] hover:underline">Run a portal scan</a>
+            {" "}or{" "}
+            <a href="/jobright/onboarding" className="text-[var(--teal)] hover:underline">finish onboarding</a>
+            {" "}to get started.
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="grid gap-3 md:grid-cols-2">
+            {matches.map((m) => (
+              <JobCard key={m.id} match={m} />
+            ))}
+          </div>
+
+          <div ref={sentinel} className="h-12 text-center text-xs text-[var(--text-3)]">
+            {loading ? "Loading…" : cursor === null ? "End of results" : ""}
+          </div>
+        </>
+      )}
     </main>
+  );
+}
+
+function SkeletonGrid() {
+  return (
+    <div className="grid gap-3 md:grid-cols-2" aria-label="Loading matches" aria-busy="true">
+      {Array.from({ length: 6 }).map((_, i) => (
+        <div
+          key={i}
+          className="h-28 rounded-xl border border-white/8 bg-[var(--bg-2)] animate-pulse"
+        />
+      ))}
+    </div>
   );
 }
 

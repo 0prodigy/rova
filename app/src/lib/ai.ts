@@ -1,6 +1,8 @@
-const GEMINI_ENDPOINT =
-  'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
-const OPENAI_ENDPOINT = 'https://api.openai.com/v1/chat/completions';
+// All LLM egress from Next.js routes through the LiteLLM proxy (ADR-024).
+// This file used to call Gemini and OpenAI directly; that violates the
+// sole-egress invariant. The signatures below are preserved so callers
+// (e.g. /api/agent/chat/route.ts) don't need to change.
+import { litellmChat, type LiteLLMRole } from './litellm';
 
 // --- Types ---
 
@@ -38,104 +40,46 @@ export interface Goal {
   target_description: string;
 }
 
-// --- Core LLM calls ---
+// --- Core LLM calls (LiteLLM proxy — ADR-024) ---
 
-async function callGeminiRaw(
+const LLM_ROLE: LiteLLMRole = 'rova-classify';
+
+/**
+ * Call LLM via the LiteLLM proxy. Provider fallback (Gemini → OpenAI →
+ * Anthropic) is handled inside the proxy itself per `infra/litellm/config.yaml`.
+ *
+ * runId/userId are forwarded to the proxy as the required `x-rova-*` headers.
+ * When omitted, a synthetic runId is generated per call so the proxy's
+ * mandatory header check still passes — callers SHOULD provide a real run id
+ * when they have one (e.g. an agent_runs.id) for proper Langfuse tracing.
+ */
+export async function callLLM(
   prompt: string,
   systemInstruction?: string,
+  ctx?: { runId?: string; userId?: string },
 ): Promise<string> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'your_gemini_api_key') {
-    throw new Error('GEMINI_API_KEY is not configured');
-  }
-
-  const body: Record<string, unknown> = {
-    contents: [{ parts: [{ text: prompt }] }],
-  };
-
-  if (systemInstruction) {
-    body.systemInstruction = { parts: [{ text: systemInstruction }] };
-  }
-
-  const res = await fetch(`${GEMINI_ENDPOINT}?key=${apiKey}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-
-  if (!res.ok) {
-    const errBody = await res.text();
-    throw new Error(`Gemini API error (${res.status}): ${errBody}`);
-  }
-
-  const data = await res.json();
-  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-
-  if (!text) {
-    throw new Error('Gemini returned an empty response');
-  }
-
-  return text;
-}
-
-async function callOpenAI(
-  prompt: string,
-  systemInstruction?: string,
-): Promise<string> {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) throw new Error('OPENAI_API_KEY is not set');
-
-  const messages: { role: string; content: string }[] = [];
+  const messages: { role: 'system' | 'user'; content: string }[] = [];
   if (systemInstruction) {
     messages.push({ role: 'system', content: systemInstruction });
   }
   messages.push({ role: 'user', content: prompt });
 
-  const res = await fetch(OPENAI_ENDPOINT, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: 'gpt-4o-mini',
-      messages,
-      temperature: 0.7,
-    }),
+  const runId = ctx?.runId ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `synthetic-${Date.now()}`);
+  const userId = ctx?.userId ?? '00000000-0000-0000-0000-000000000000';
+
+  return litellmChat({
+    runId,
+    userId,
+    role: LLM_ROLE,
+    messages,
+    temperature: 0.7,
+    maxTokens: 1024,
   });
-
-  if (!res.ok) {
-    const errBody = await res.text();
-    throw new Error(`OpenAI API error (${res.status}): ${errBody}`);
-  }
-
-  const data = await res.json();
-  const text = data?.choices?.[0]?.message?.content;
-
-  if (!text) {
-    throw new Error('OpenAI returned an empty response');
-  }
-
-  return text;
 }
 
-/** Call LLM with Gemini-first, OpenAI fallback strategy */
-export async function callLLM(
-  prompt: string,
-  systemInstruction?: string,
-): Promise<string> {
-  // Try Gemini first
-  try {
-    return await callGeminiRaw(prompt, systemInstruction);
-  } catch (geminiErr) {
-    console.warn('[ai] Gemini failed, falling back to OpenAI:', (geminiErr as Error).message);
-  }
-
-  // Fallback to OpenAI
-  return callOpenAI(prompt, systemInstruction);
-}
-
-// Keep backward compat alias
+// Keep backward-compat alias (legacy callers used Gemini directly here).
 export const callGemini = callLLM;
 
 // --- Helpers ---

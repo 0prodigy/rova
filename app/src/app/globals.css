@@ -77,7 +77,7 @@
 * { box-sizing: border-box; }
 
 html {
-  scroll-behavior: smooth;
+  /* scroll-behavior: smooth; */
   -webkit-font-smoothing: antialiased;
 }
 

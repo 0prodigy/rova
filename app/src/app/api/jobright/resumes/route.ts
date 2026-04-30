@@ -98,6 +98,35 @@ export async function POST(req: NextRequest) {
       .neq("id", data.id);
   }
 
+  // Fire-and-forget: tell the agent a new resume landed so it can compute
+  // match_scores. Pattern matches mark-sent/route.ts — graceful degrade if
+  // INNGEST_EVENT_KEY is unset, never block the upload response.
+  if (data) {
+    const inngestEventKey = process.env.INNGEST_EVENT_KEY;
+    if (!inngestEventKey) {
+      console.warn("[resumes] INNGEST_EVENT_KEY not set; skipping rova/resume.uploaded dispatch");
+    } else {
+      const inngestUrl = process.env.INNGEST_BASE_URL ?? "https://inn.gs/e";
+      const payload = {
+        name: "rova/resume.uploaded",
+        id: `${data.id}:uploaded:${Date.now()}`,
+        data: { user_id: userId, resume_id: data.id },
+      };
+      try {
+        const resp = await fetch(`${inngestUrl}/${inngestEventKey}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!resp.ok) {
+          console.error("[resumes] Inngest dispatch failed:", await resp.text());
+        }
+      } catch (e) {
+        console.error("[resumes] Inngest dispatch error:", e);
+      }
+    }
+  }
+
   return NextResponse.json({ resume: data });
 }
 

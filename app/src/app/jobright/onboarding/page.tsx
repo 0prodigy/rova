@@ -68,10 +68,11 @@ export default function OnboardingPage() {
         </p>
       </header>
 
-      <ol className="flex gap-2 text-xs">
+      <ol className="flex gap-2 text-xs" aria-label="Onboarding progress">
         {[1, 2, 3, 4].map((n) => (
           <li
             key={n}
+            aria-current={step === n ? "step" : undefined}
             className={`flex-1 rounded-md px-3 py-1 text-center ${
               step === n
                 ? "bg-[var(--teal-glow)] text-[var(--teal)]"

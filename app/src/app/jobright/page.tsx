@@ -9,6 +9,7 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import JobCard from "./_components/job-card";
+import PortalScanButton from "./_components/portal-scan-button";
 
 async function getDigest() {
   const h = await headers();
@@ -48,11 +49,14 @@ export default async function JobrightDashboard() {
 
   return (
     <main className="space-y-8" data-testid="jobright-dashboard">
-      <header>
-        <h1 className="font-display text-3xl">Welcome back.</h1>
-        <p className="text-[var(--text-2)] text-sm mt-1">
-          Here&apos;s your job search at a glance.
-        </p>
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-display text-3xl">Welcome back.</h1>
+          <p className="text-[var(--text-2)] text-sm mt-1">
+            Here&apos;s your job search at a glance.
+          </p>
+        </div>
+        <PortalScanButton />
       </header>
 
       <section className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -69,11 +73,17 @@ export default async function JobrightDashboard() {
             See all →
           </Link>
         </div>
-        <div className="grid gap-3 md:grid-cols-2">
-          {topMatches.map((m: { id: string }) => (
-            <JobCard key={m.id} match={m as Parameters<typeof JobCard>[0]["match"]} />
-          ))}
-        </div>
+        {topMatches.length === 0 ? (
+          <p className="text-sm text-[var(--text-3)]">
+            No matches yet — kick off a portal scan above to discover roles.
+          </p>
+        ) : (
+          <div className="grid gap-3 md:grid-cols-2">
+            {topMatches.map((m: { id: string }) => (
+              <JobCard key={m.id} match={m as Parameters<typeof JobCard>[0]["match"]} />
+            ))}
+          </div>
+        )}
       </section>
 
       <section>

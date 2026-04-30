@@ -6,6 +6,9 @@ event, this handler instantiates a Coder and drives it through draft/test/PR.
 """
 from __future__ import annotations
 
+from typing import Any
+
+import inngest
 import structlog
 
 from rova_agent.agents.coder import Coder
@@ -42,3 +45,22 @@ async def handle_skill_request(*, event_data: dict) -> dict:
         "status": result.status,
         "attempts": result.attempts,
     }
+
+
+def register_skill_request_functions(client: inngest.Inngest) -> list[Any]:
+    @client.create_function(
+        fn_id="skill-request-handler",
+        trigger=inngest.TriggerEvent(event="rova/skill.request"),
+        retries=2,
+    )
+    async def skill_request_handler(ctx: inngest.Context, step: inngest.Step) -> dict:
+        data = ctx.event.data or {}
+        run_id: str = data.get("run_id", "")
+        logger.info("skill_request.starting", run_id=run_id)
+        result = await step.run(
+            "drive-coder",
+            lambda: handle_skill_request(event_data=data),
+        )
+        return {"run_id": run_id, **result}
+
+    return [skill_request_handler]

@@ -43,12 +43,16 @@ def get_all_functions() -> list[Any]:
     """
     from rova_agent.workflows.smoke_goal_inngest import register_smoke_goal_functions
     from rova_agent.workflows.goal_activated import register_goal_activated_functions
+    from rova_agent.workflows.integrity_cron import register_integrity_cron_functions
+    from rova_agent.inngest_handlers.skill_requested import register_skill_request_functions
 
     client = get_inngest_client()
 
     functions: list[Any] = []
     functions.extend(register_smoke_goal_functions(client))
     functions.extend(register_goal_activated_functions(client))
+    functions.extend(register_integrity_cron_functions(client))
+    functions.extend(register_skill_request_functions(client))
 
     logger.info("workflows.registered", count=len(functions))
     return functions

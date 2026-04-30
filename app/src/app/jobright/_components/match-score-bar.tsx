@@ -13,7 +13,14 @@ export default function MatchScoreBar({
     score >= 70 ? "var(--green)" :
     score >= 55 ? "var(--amber)" : "var(--red)";
   return (
-    <div className="flex items-center gap-2 text-xs">
+    <div
+      className="flex items-center gap-2 text-xs"
+      role="progressbar"
+      aria-label={`Match score: ${score} of 100`}
+      aria-valuenow={score}
+      aria-valuemin={0}
+      aria-valuemax={100}
+    >
       <div className="relative h-1.5 w-24 overflow-hidden rounded-full bg-white/10">
         <div
           className="h-full rounded-full"

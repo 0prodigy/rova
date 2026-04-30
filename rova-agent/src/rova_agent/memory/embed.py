@@ -1,9 +1,10 @@
 """
-Embedding via Gemini text-embedding-004 (768-dim).
+Embedding via the LiteLLM proxy (ADR-024 — sole LLM egress).
 
-Per ADR-005: 768-dim, Gemini embedding-001/004 REST API.
-We use `text-embedding-004` — it superseded `embedding-001` in mid-2024,
-same 768-dim output, better retrieval quality.
+Per ADR-005 the existing `agent_memory_long.embedding` column is vector(768);
+keep `text-embedding-004` (768-dim) so existing rows stay queryable. The model
+string is routed through LiteLLM `/v1/embeddings` rather than calling Gemini
+directly — the proxy handles provider auth and Langfuse tracing.
 
 LRU cache (1000 entries) keyed on SHA256 of content string.
 Redis cache is not used (PRINCIPLES.md: no new vendor without ADR).
@@ -25,9 +26,10 @@ import structlog
 logger = structlog.get_logger(__name__)
 
 # ── Embedding model config ────────────────────────────────────────────────
+# Model string is sent to LiteLLM as-is. The proxy maps it to the underlying
+# provider (Gemini → text-embedding-004) per infra/litellm/config.yaml.
 EMBEDDING_MODEL = "text-embedding-004"
 EMBEDDING_DIM = 768
-_GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 
 # ── In-process LRU cache (1000 entries, keyed on SHA256(content)) ─────────
 _cache: dict[str, list[float]] = {}
@@ -80,20 +82,29 @@ async def embed(
 
     from rova_agent.settings import get_settings
     settings = get_settings()
-    api_key = settings.GEMINI_API_KEY
 
-    url = f"{_GEMINI_BASE}/{EMBEDDING_MODEL}:embedContent?key={api_key}"
+    url = f"{settings.LITELLM_BASE_URL}/v1/embeddings"
+    headers = {
+        "Authorization": f"Bearer {settings.LITELLM_MASTER_KEY}",
+        "Content-Type": "application/json",
+        # LiteLLM enforces these headers (ADR-024). Use placeholders when
+        # caller doesn't supply ids so the proxy header check passes.
+        "x-rova-run-id": run_id or "memory-embed",
+        "x-rova-user-id": user_id or "00000000-0000-0000-0000-000000000000",
+        "x-rova-role": "rova-classify",
+    }
     payload = {
-        "model": f"models/{EMBEDDING_MODEL}",
-        "content": {"parts": [{"text": text}]},
+        "model": EMBEDDING_MODEL,
+        "input": text,
     }
 
     async with httpx.AsyncClient(timeout=30.0) as client:
-        response = await client.post(url, json=payload)
+        response = await client.post(url, json=payload, headers=headers)
         response.raise_for_status()
 
     data = response.json()
-    embedding: list[float] = data["embedding"]["values"]
+    # OpenAI-compatible embeddings response (LiteLLM normalises Gemini → this).
+    embedding: list[float] = data["data"][0]["embedding"]
 
     if len(embedding) != EMBEDDING_DIM:
         raise ValueError(
@@ -110,7 +121,7 @@ async def embed(
             await record_usage(
                 user_id=user_id,
                 model=EMBEDDING_MODEL,
-                provider="google",
+                provider="litellm",
                 # Gemini embedding pricing: flat per 1k chars; approximate as tokens
                 prompt_tokens=max(1, len(text) // 4),
                 completion_tokens=0,

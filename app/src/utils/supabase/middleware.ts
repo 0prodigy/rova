@@ -51,18 +51,27 @@ export const updateSession = async (request: NextRequest) => {
     pathname.startsWith("/auth/") ||
     pathname.startsWith("/api/waitlist");
 
-  // If accessing /dashboard/* and not authenticated, redirect to /login
-  if (pathname.startsWith("/dashboard") && !user) {
+  // Post-pivot (T-P0): /dashboard is stale pre-pivot UI.
+  // Authenticated users land on /jobright, which is the product home and
+  // routes itself to /jobright/onboarding (first run) vs /jobright/matches
+  // (returning user) based on whether a resume is on file.
+
+  // Gate authenticated app surfaces. Both /dashboard (legacy) and /jobright
+  // (current) require a session; unauthenticated requests bounce to /login.
+  if (
+    (pathname.startsWith("/dashboard") || pathname.startsWith("/jobright")) &&
+    !user
+  ) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     return NextResponse.redirect(loginUrl);
   }
 
-  // If accessing /login and already authenticated, redirect to /dashboard
+  // If accessing /login and already authenticated, send to /jobright.
   if (pathname === "/login" && user) {
-    const dashboardUrl = request.nextUrl.clone();
-    dashboardUrl.pathname = "/dashboard";
-    return NextResponse.redirect(dashboardUrl);
+    const homeUrl = request.nextUrl.clone();
+    homeUrl.pathname = "/jobright";
+    return NextResponse.redirect(homeUrl);
   }
 
   return supabaseResponse;

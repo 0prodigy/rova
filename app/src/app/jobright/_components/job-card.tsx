@@ -17,7 +17,7 @@ export default function JobCard({ match }: { match: JobMatch }) {
       <div className="flex items-start gap-4">
         <div
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/8 font-display text-base text-[var(--text-1)]"
-          aria-hidden
+          aria-hidden="true"
         >
           {match.company.slice(0, 1)}
         </div>

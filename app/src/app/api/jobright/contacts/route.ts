@@ -1,13 +1,11 @@
 /**
  * /api/jobright/contacts
- *   GET  — combine networking_contacts table with mock prospects so the
- *          page is always populated.
+ *   GET  — list networking_contacts owned by the current user.
  *   POST — insert a manual contact.
  */
 import { NextRequest, NextResponse } from "next/server";
 import { getUserIdOrDev } from "@/lib/dev-auth";
 import { createServiceClient } from "@/lib/supabase";
-import { mockContacts } from "@/lib/jobright-mock";
 
 export const runtime = "nodejs";
 
@@ -20,8 +18,7 @@ export async function GET(req: NextRequest) {
     .select("*")
     .eq("user_id", userId)
     .order("relevance_score", { ascending: false });
-  const merged = [...(data ?? []), ...mockContacts()];
-  return NextResponse.json({ contacts: merged });
+  return NextResponse.json({ contacts: data ?? [] });
 }
 
 export async function POST(req: NextRequest) {

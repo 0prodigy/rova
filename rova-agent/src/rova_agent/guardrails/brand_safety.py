@@ -123,6 +123,7 @@ def _gemini_brand_check(
     action_type: str,
     brand_voice: dict[str, Any],
 ) -> Verdict:
+    """Brand-safety classify via the LiteLLM proxy (ADR-024)."""
     import httpx
 
     from rova_agent.settings import get_settings
@@ -142,31 +143,39 @@ def _gemini_brand_check(
     )
 
     payload = {
-        "system_instruction": {"parts": [{"text": system_prompt}]},
-        "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
-        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 256},
+        "model": "rova-classify",
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        "temperature": 0.1,
+        "max_tokens": 256,
+        "response_format": {"type": "json_object"},
     }
 
-    url = (
-        f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"gemini-2.0-flash:generateContent?key={settings.GEMINI_API_KEY}"
-    )
+    url = f"{settings.LITELLM_BASE_URL}/v1/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {settings.LITELLM_MASTER_KEY}",
+        "Content-Type": "application/json",
+        "x-rova-run-id": "guardrail-brand-safety",
+        "x-rova-user-id": user_id,
+        "x-rova-role": "rova-classify",
+    }
 
-    resp = httpx.post(url, json=payload, timeout=15.0)
+    resp = httpx.post(url, json=payload, headers=headers, timeout=15.0)
     if resp.status_code != 200:
-        raise RuntimeError(f"Gemini API error: {resp.status_code} {resp.text[:200]}")
+        raise RuntimeError(f"LiteLLM proxy error: {resp.status_code} {resp.text[:200]}")
 
     body = resp.json()
-    candidates = body.get("candidates", [])
-    if not candidates:
-        # Safety block at Gemini layer
+    choices = body.get("choices", [])
+    if not choices:
         return Verdict.block(
             score=1.0,
-            flags=["gemini_safety_block"],
+            flags=["provider_safety_block"],
             suggestion="Content blocked by safety filters.",
         )
 
-    raw_text = candidates[0]["content"]["parts"][0]["text"]
+    raw_text = choices[0].get("message", {}).get("content") or ""
     return _parse_brand_response(raw_text)
 
 
@@ -202,11 +211,18 @@ def _parse_brand_response(raw_text: str) -> Verdict:
 
 
 def _is_dev_mode_no_key() -> bool:
-    """Return True if GEMINI_API_KEY is missing/placeholder (dev-mode fast-path)."""
+    """Return True when no upstream LLM provider is wired through LiteLLM.
+
+    Mirrors guardrails.toxicity._is_dev_mode_no_key — the proxy now multiplexes
+    providers, so we only short-circuit when the master key is the local default.
+    """
     try:
         from rova_agent.settings import get_settings
-        key = get_settings().GEMINI_API_KEY
-        return not key or key.startswith("REPLACE_WITH") or key == "dev"
+        settings = get_settings()
+        master = (settings.LITELLM_MASTER_KEY or "").strip()
+        if not master:
+            return True
+        return master == "sk-rova-local-master" and settings.ENV == "local"
     except Exception:
         return True
 

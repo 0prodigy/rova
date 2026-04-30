@@ -4,14 +4,14 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowRight,
-  Users,
-  Camera,
-  Inbox,
+  Upload,
+  Briefcase,
+  FileText,
+  Send,
   Brain,
   Target,
   Menu,
   X,
-  Zap,
   ChevronDown,
   CheckCircle2,
   Clock,
@@ -50,67 +50,67 @@ const navLinks = [
 const valueProps = [
   {
     icon: Target,
-    title: 'Goal-driven',
-    desc: 'Tell Rova the outcome — "book 5 podcast interviews this month" — not the task. The agent plans the path itself.',
+    title: 'Tailored job matches',
+    desc: 'Rova reads your resume, ranks every role on Greenhouse, Lever, Workday and LinkedIn against your profile, and surfaces the ones worth your time.',
   },
   {
-    icon: Zap,
-    title: 'Autonomous',
-    desc: "Rova researches prospects, drafts outreach, schedules content, and executes across LinkedIn and Instagram while you sleep.",
+    icon: FileText,
+    title: 'AI cover letters per JD',
+    desc: 'Every application gets a cover letter written from scratch against the actual job description — no copy-paste templates.',
   },
   {
     icon: CheckCircle2,
-    title: 'Human-in-the-loop',
-    desc: "Every outbound action waits for your approval. You stay in control; Rova does the work.",
+    title: 'Auto-apply with human approval',
+    desc: 'Rova fills the ATS form, queues the application, and waits for your one-click approval. You stay in control; Rova does the typing.',
   },
 ];
 
 /* ------------------------------------------------------------------ */
-/*  Features (live vs. coming soon)                                    */
+/*  Features                                                           */
 /* ------------------------------------------------------------------ */
 
 const features = [
   {
-    icon: Users,
-    title: 'LinkedIn Interview Agent',
-    desc: 'Rova identifies relevant podcast hosts, drafts personalised outreach, and hands off to you for one-click approval.',
-    badge: 'Live',
-    live: true,
-  },
-  {
-    icon: Camera,
-    title: 'Instagram Collab Agent',
-    desc: 'Monitors niche hashtags and engagement signals, finds collab-ready creators, writes DM pitches in your brand voice.',
-    badge: 'Live',
-    live: true,
-  },
-  {
-    icon: Inbox,
-    title: 'Unified approval queue',
-    desc: 'Every approval, reply, and pending action in one feed. No platform-hopping.',
+    icon: FileText,
+    title: 'Resume parser',
+    desc: 'Upload a PDF or DOCX. Rova extracts roles, skills, education, and impact metrics into a structured profile you can edit.',
     badge: 'Live',
     live: true,
   },
   {
     icon: Brain,
-    title: 'Memory that compounds',
-    desc: 'Each correction writes into long-term memory. Every run smarter than the last.',
+    title: 'JD parser',
+    desc: 'Every job description is broken down into requirements, nice-to-haves, comp band signals, and seniority — so matching is exact, not fuzzy.',
+    badge: 'Live',
+    live: true,
+  },
+  {
+    icon: Target,
+    title: 'Profile-match score',
+    desc: 'Each role gets a transparent score with a per-requirement breakdown. See exactly why a role is a 92 — and why another is a 41.',
+    badge: 'Live',
+    live: true,
+  },
+  {
+    icon: Send,
+    title: 'ATS form auto-fill',
+    desc: 'Rova fills Greenhouse, Lever, and Workday application forms end-to-end, including the long-tail "tell us about yourself" prompts.',
+    badge: 'Live',
+    live: true,
+  },
+  {
+    icon: Briefcase,
+    title: 'Application tracker',
+    desc: 'Kanban board for every application: applied, screen, onsite, offer, rejected. Auto-updated from email replies.',
     badge: 'Live',
     live: true,
   },
   {
     icon: Sparkles,
-    title: 'X / Bluesky agents',
-    desc: 'Short-form thread building and community engagement on the timeline platforms.',
-    badge: 'Soon',
-    live: false,
-  },
-  {
-    icon: Camera,
-    title: 'Media generation',
-    desc: 'On-demand images, GIFs, and short video — generated inside the agent loop.',
-    badge: 'Soon',
-    live: false,
+    title: 'Interview prep + salary intel',
+    desc: 'Per-company interview question banks, recent comp data, and recruiter-side context — generated the moment a screen is scheduled.',
+    badge: 'Live',
+    live: true,
   },
 ];
 
@@ -120,27 +120,27 @@ const features = [
 
 const steps = [
   {
-    icon: Target,
-    title: 'Set a goal',
-    desc: 'Pick an outcome — interviews, collabs, follower growth. Answer a short quiz so Rova knows your brand voice and constraints.',
+    icon: Upload,
+    title: 'Upload resume',
+    desc: 'Drop in your PDF. Rova parses it into a structured profile in seconds and asks a few quick questions about what you want next.',
     badge: 'Step 1',
   },
   {
-    icon: Zap,
-    title: 'Rova plans & drafts',
-    desc: 'The agent researches prospects, writes outreach, schedules content, and logs every thought → action → outcome.',
+    icon: Target,
+    title: 'Get matches',
+    desc: 'Rova continuously scans Greenhouse, Lever, Workday and LinkedIn ATS, scoring every role against your profile and ranking them in one feed.',
     badge: 'Step 2',
   },
   {
     icon: CheckCircle2,
-    title: 'You approve, Rova acts',
-    desc: 'Review the queue. Approve, edit, or reject. Nothing goes out without your sign-off — unless you opt into auto-post per platform.',
+    title: 'Approve & apply',
+    desc: 'Review each match: see the JD, the cover letter Rova drafted, and the filled ATS form. Approve and Rova submits. Track every application from the dashboard.',
     badge: 'Step 3',
   },
 ];
 
 /* ------------------------------------------------------------------ */
-/*  Pricing teaser tiers (mirrors PRICING_TIERS shape at summary level)*/
+/*  Pricing teaser tiers                                               */
 /* ------------------------------------------------------------------ */
 
 const pricingTeasers = [
@@ -149,7 +149,7 @@ const pricingTeasers = [
     name: 'Launch',
     priceLine: '7-day free trial',
     subLine: 'Then from ₹499 / $9 per month',
-    blurb: 'One goal at a time, one platform, full approval queue.',
+    blurb: '5 applications per month. Full match feed, cover letters, and ATS auto-fill.',
     cta: 'Start 7-day trial',
     href: '/login?intent=signup&plan=launch',
     highlight: false,
@@ -159,7 +159,7 @@ const pricingTeasers = [
     name: 'Growth',
     priceLine: '₹999 / $19 per month',
     subLine: 'Billed monthly or yearly',
-    blurb: 'Three active goals, multi-platform, memory roll-ups.',
+    blurb: '25 applications per month, interview prep, salary intel, and the application tracker.',
     cta: 'Start with Growth',
     href: '/login?intent=signup&plan=growth',
     highlight: true,
@@ -169,7 +169,7 @@ const pricingTeasers = [
     name: 'Scale',
     priceLine: '₹1,999 / $39 per month',
     subLine: 'Billed monthly or yearly',
-    blurb: 'Everything in Growth plus higher rate limits and priority support.',
+    blurb: '100 applications per month, networking outreach, priority queue, and recruiter analytics.',
     cta: 'Start with Scale',
     href: '/login?intent=signup&plan=scale',
     highlight: false,
@@ -182,12 +182,12 @@ const pricingTeasers = [
 
 const faqItems = [
   {
-    q: 'Will Rova post without asking me?',
-    a: "No — not unless you explicitly turn on auto-post for a specific platform in Settings. By default every outbound action waits in your approval queue.",
+    q: 'How is Rova different from Jobright or LinkedIn Easy Apply?',
+    a: "Jobright surfaces matches but leaves you to write cover letters and fill forms. Easy Apply only works on LinkedIn-hosted jobs and submits a generic profile. Rova does the full loop end-to-end — match, JD-specific cover letter, ATS form auto-fill, and a tracker — across Greenhouse, Lever, Workday, and LinkedIn.",
   },
   {
-    q: 'Which platforms does Rova support today?',
-    a: 'LinkedIn and Instagram are fully live end-to-end. X and Bluesky agents are next on the roadmap; you can already connect those accounts and see read-only activity.',
+    q: 'How private is my resume and application data?',
+    a: "Your resume, parsed profile, drafts, and application history are scoped to your account and never used to train shared models. Cover letters are generated per job and not retained on third-party servers beyond the LLM call.",
   },
   {
     q: 'Is there a free tier?',
@@ -198,80 +198,44 @@ const faqItems = [
     a: "Yes. Cancel from Settings → Billing. No cancellation fee, no phone call, no retention dark-patterns.",
   },
   {
-    q: 'How is this different from Buffer / Later / Hootsuite?',
-    a: "Those are schedulers — you still write every post. Rova is an agent that drives toward an outcome: it researches, drafts, adapts based on what works, and you just approve. A scheduler moves posts onto a calendar; Rova moves the needle on your goal.",
+    q: 'Which job boards does Rova support today?',
+    a: 'Greenhouse, Lever, Workday, and LinkedIn ATS — covering the majority of US and global tech postings. More boards (Ashby, SmartRecruiters, iCIMS) are on the roadmap.',
   },
   {
     q: 'What data do you store?',
-    a: "Your connected-account metadata (never passwords), generated drafts, approval history, and agent memory scoped to your user. See our privacy policy for the full breakdown.",
-  },
-  {
-    q: "Do I need to bring my own API keys?",
-    a: "LLM calls are on us, within fair-use caps per tier. Platform connections are handled directly — no third-party social API key required.",
+    a: "Your parsed resume, application history, generated cover letters, JD snapshots, and approval log — all scoped to your user. We do not store account passwords for any job board. See our privacy policy for the full breakdown.",
   },
 ];
 
 /* ------------------------------------------------------------------ */
-/*  Platform icons                                                     */
+/*  Job-board strip                                                    */
 /* ------------------------------------------------------------------ */
-
-function LinkedInIcon({ className, style }: React.SVGProps<SVGSVGElement>) {
-  return (
-    <svg className={className} style={style} viewBox="0 0 24 24" fill="currentColor">
-      <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z" />
-    </svg>
-  );
-}
-
-function InstagramIcon({ className, style }: React.SVGProps<SVGSVGElement>) {
-  return (
-    <svg className={className} style={style} viewBox="0 0 24 24" fill="currentColor">
-      <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 100 12.324 6.162 6.162 0 000-12.324zM12 16a4 4 0 110-8 4 4 0 010 8zm6.406-11.845a1.44 1.44 0 100 2.881 1.44 1.44 0 000-2.881z" />
-    </svg>
-  );
-}
-
-function TwitterIcon({ className, style }: React.SVGProps<SVGSVGElement>) {
-  return (
-    <svg className={className} style={style} viewBox="0 0 24 24" fill="currentColor">
-      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-    </svg>
-  );
-}
-
-function BlueskyIcon({ className, style }: React.SVGProps<SVGSVGElement>) {
-  return (
-    <svg className={className} style={style} viewBox="0 0 24 24" fill="currentColor">
-      <path d="M12 10.8c-1.087-2.114-4.046-6.053-6.798-7.995C2.566.944 1.561 1.266.902 1.565.139 1.908 0 3.08 0 3.768c0 .69.378 5.65.624 6.479.785 2.627 3.6 3.503 6.204 3.254-4.603.656-6.009 3.358-3.376 6.074 4.29 3.398 7.463-1.27 8.548-4.09.1-.259.163-.423.196-.518a.66.66 0 01.008 0c.033.095.096.259.196.518 1.085 2.82 4.258 7.488 8.548 4.09 2.633-2.716 1.227-5.418-3.376-6.074 2.604.249 5.42-.627 6.204-3.254.246-.829.624-5.789.624-6.478 0-.69-.139-1.861-.902-2.206-.659-.298-1.664-.62-4.3 1.24C16.046 4.748 13.087 8.687 12 10.8z" />
-    </svg>
-  );
-}
 
 const platformIcons = [
-  { Icon: LinkedInIcon, label: 'LinkedIn', live: true },
-  { Icon: InstagramIcon, label: 'Instagram', live: true },
-  { Icon: TwitterIcon, label: 'X / Twitter', live: false },
-  { Icon: BlueskyIcon, label: 'Bluesky', live: false },
+  { label: 'Greenhouse', live: true },
+  { label: 'Lever', live: true },
+  { label: 'Workday', live: true },
+  { label: 'LinkedIn', live: true },
 ];
 
 /* ------------------------------------------------------------------ */
-/*  Animated demo strip (thought → action → outcome)                   */
+/*  Animated demo strip (match → cover letter → applied)               */
 /* ------------------------------------------------------------------ */
 
 const demoFrames = [
   {
-    label: 'Thought',
-    text: "Paul Millerd runs a top-100 solo-creator podcast. His last 3 guests mapped to my ICP.",
+    label: 'Match',
+    text: "Senior Backend Engineer · Stripe (Greenhouse) · 92 / 100. Hits 7 of 8 required, comp band aligned.",
     tone: 'var(--teal)',
   },
   {
-    label: 'Action',
-    text: "DM drafted → queued for approval (LinkedIn / @paulmillerd).",
+    label: 'Draft',
+    text: "Cover letter written against this JD → queued for approval (Stripe / api-platform team).",
     tone: '#F4A23A',
   },
   {
-    label: 'Outcome',
-    text: "Approved at 09:12 · Sent · Reply received 2h later.",
+    label: 'Applied',
+    text: "Approved at 09:12 · ATS form auto-filled · Submitted · Recruiter reply received 2h later.",
     tone: '#47EAC5',
   },
 ];
@@ -298,7 +262,7 @@ function DemoStrip() {
           className="ml-4 text-[11px] font-mono"
           style={{ color: 'var(--text-3)' }}
         >
-          rova · agent_run_id=run_7f2a · LinkedIn Interview Agent · live
+          rova · application_id=app_7f2a · Greenhouse · live
         </span>
       </div>
 
@@ -610,7 +574,7 @@ export default function Home() {
             }}
           >
             <span className="pulse-dot" />
-            Agent-first social growth
+            Agent-first job search
           </motion.div>
 
           {/* Headline */}
@@ -624,9 +588,9 @@ export default function Home() {
               letterSpacing: '-0.02em',
             }}
           >
-            Your AI employee
+            Your AI agent that
             <br />
-            for <span className="gradient-text">social growth.</span>
+            <span className="gradient-text">lands interviews.</span>
           </motion.h1>
 
           {/* Sub */}
@@ -636,8 +600,8 @@ export default function Home() {
             className="mt-6 text-lg sm:text-xl max-w-2xl mx-auto leading-relaxed"
             style={{ color: 'var(--text-2)' }}
           >
-            Rova drives your goal autonomously — from audience research to DMs —
-            with a one-click approval queue keeping you in the loop.
+            Upload your resume — Rova matches you to live jobs on Greenhouse,
+            Lever, Workday and LinkedIn, drafts your cover letter, and applies.
           </motion.p>
 
           {/* CTAs */}
@@ -657,15 +621,15 @@ export default function Home() {
                   '0 0 0 1px rgba(0,0,0,0.3), 0 12px 28px -8px rgba(52,224,187,0.6), inset 0 1px 0 rgba(255,255,255,0.3)',
               }}
             >
-              Sign up free
+              Upload resume — get matches
               <ArrowRight className="w-4 h-4" />
             </a>
             <a
-              href="/login"
+              href="/jobright"
               className="inline-flex items-center gap-2 px-4 py-3.5 text-[14px] font-medium transition-colors"
               style={{ color: 'var(--text-1)' }}
             >
-              or sign in →
+              or open dashboard →
             </a>
           </motion.div>
 
@@ -680,13 +644,13 @@ export default function Home() {
             7-day free trial on Launch · card on file · cancel anytime before day 8
           </motion.p>
 
-          {/* Platform icons */}
+          {/* Job-board strip */}
           <motion.div
             variants={fadeUp}
             transition={{ duration: 0.6, delay: 0.4 }}
             className="mt-12 flex items-center justify-center gap-5 sm:gap-7"
           >
-            {platformIcons.map(({ Icon, label, live }) => (
+            {platformIcons.map(({ label, live }) => (
               <div key={label} className="flex flex-col items-center gap-2 relative">
                 <div
                   className="w-12 h-12 rounded-xl flex items-center justify-center transition-all duration-200 relative"
@@ -696,26 +660,14 @@ export default function Home() {
                     opacity: live ? 1 : 0.55,
                   }}
                 >
-                  <Icon
+                  <Briefcase
                     className="w-6 h-6"
                     style={{ color: 'var(--text-3)' }}
                   />
-                  {!live && (
-                    <span
-                      className="absolute -top-2 -right-2 text-[9px] font-mono font-semibold uppercase tracking-wider px-[6px] py-[2px] rounded-full"
-                      style={{
-                        background: 'var(--bg-3)',
-                        color: 'var(--text-3)',
-                        border: '1px solid var(--border-1)',
-                      }}
-                    >
-                      Soon
-                    </span>
-                  )}
                 </div>
                 <span
                   className="text-[11px]"
-                  style={{ color: live ? 'var(--text-4)' : 'var(--text-4)' }}
+                  style={{ color: 'var(--text-4)' }}
                 >
                   {label}
                 </span>
@@ -769,7 +721,7 @@ export default function Home() {
               Why Rova
             </h2>
             <p className="text-[15px]" style={{ color: 'var(--text-3)' }}>
-              Not another scheduler. An employee that moves the needle.
+              Not another job board. An agent that finds, writes, and applies for you.
             </p>
           </motion.div>
 
@@ -840,7 +792,7 @@ export default function Home() {
               How it works
             </h2>
             <p className="text-[15px]" style={{ color: 'var(--text-3)' }}>
-              Three steps. No learning curve.
+              Three steps. No spreadsheets, no copy-paste.
             </p>
           </motion.div>
 
@@ -921,7 +873,7 @@ export default function Home() {
               Agent capabilities
             </h2>
             <p className="text-[15px]" style={{ color: 'var(--text-3)' }}>
-              Live today on LinkedIn + Instagram. More platforms and media tools rolling out.
+              Live today across Greenhouse, Lever, Workday, and LinkedIn.
             </p>
           </motion.div>
 
@@ -1108,7 +1060,7 @@ export default function Home() {
             className="text-center mt-10"
           >
             <a
-              href="/dashboard/pricing"
+              href="/jobright"
               className="text-[13px] underline underline-offset-4"
               style={{ color: 'var(--text-3)' }}
             >
@@ -1187,7 +1139,7 @@ export default function Home() {
           >
             Ready to let the agent
             <br />
-            <span className="gradient-text">do the work?</span>
+            <span className="gradient-text">do the applying?</span>
           </motion.h2>
 
           <motion.p
@@ -1196,8 +1148,8 @@ export default function Home() {
             className="text-[15px] mb-10 max-w-xl mx-auto leading-relaxed"
             style={{ color: 'var(--text-3)' }}
           >
-            Sign up in under a minute. Start a 7-day trial. Cancel before day 8
-            and you pay nothing.
+            Sign up in under a minute. Upload your resume. Start a 7-day trial.
+            Cancel before day 8 and you pay nothing.
           </motion.p>
 
           <motion.div
@@ -1215,15 +1167,15 @@ export default function Home() {
                   '0 0 0 1px rgba(0,0,0,0.3), 0 12px 28px -8px rgba(52,224,187,0.5), inset 0 1px 0 rgba(255,255,255,0.3)',
               }}
             >
-              Sign up free
+              Upload resume — get matches
               <ArrowRight className="w-4 h-4" />
             </a>
             <a
-              href="/login"
+              href="/jobright"
               className="text-[14px] font-medium"
               style={{ color: 'var(--text-1)' }}
             >
-              or sign in →
+              or open dashboard →
             </a>
           </motion.div>
 
@@ -1264,8 +1216,7 @@ export default function Home() {
                 className="text-[13px] mt-3 leading-relaxed"
                 style={{ color: 'var(--text-4)' }}
               >
-                Your AI employee for social growth. Goal-driven, autonomous,
-                human-in-the-loop.
+                Land interviews on autopilot. Resume → matches → cover letter → applied.
               </p>
             </div>
 
@@ -1393,36 +1344,20 @@ export default function Home() {
             >
               © 2026 Rova. All rights reserved.
             </p>
-            <div className="flex items-center gap-5" aria-label="Rova social links">
+            <div className="flex items-center gap-5" aria-label="Rova links">
               <a
-                href="https://twitter.com/rovaagent"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="transition-colors"
+                href="/jobright"
+                className="text-[12px] transition-colors"
                 style={{ color: 'var(--text-4)' }}
-                aria-label="Rova on X / Twitter"
               >
-                <TwitterIcon className="w-4 h-4" />
+                Dashboard
               </a>
               <a
-                href="https://www.linkedin.com/company/rovaagent"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="transition-colors"
+                href="mailto:hello@rova.so"
+                className="text-[12px] transition-colors"
                 style={{ color: 'var(--text-4)' }}
-                aria-label="Rova on LinkedIn"
               >
-                <LinkedInIcon className="w-4 h-4" />
-              </a>
-              <a
-                href="https://instagram.com/rovaagent"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="transition-colors"
-                style={{ color: 'var(--text-4)' }}
-                aria-label="Rova on Instagram"
-              >
-                <InstagramIcon className="w-4 h-4" />
+                Contact
               </a>
             </div>
           </div>
