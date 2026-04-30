@@ -212,6 +212,13 @@ curl -X POST http://localhost:3000/api/creator/posts \
 
 ## 7. If something fails
 
+- **`asyncpg.exceptions.ForeignKeyViolationError: profiles_id_fkey ... not present in table "users"`** →
+  rova-agent is connected to a different Postgres than the Next.js app. Pydantic
+  loads `.env` first, then `.env.local` (last-wins). Check `rova-agent/.env.local`
+  — if `DATABASE_URL=postgresql://...localhost:54322/postgres` (local Supabase)
+  but Next.js writes to cloud, you've got a split-brain. Set `DATABASE_URL` in
+  `rova-agent/.env.local` to the cloud session-pooler URL (port 5432, NOT 6543),
+  same value as the `SUPABASE_DB_URL` in `rova-agent/.env`. Restart rova-agent.
 - **`Error: Can't resolve 'tailwindcss' in '/Users/prodigy/prodigy/social-agent'`** →
   pnpm + Turbopack interaction. Already fixed in this push via `app/.npmrc`
   (`node-linker=hoisted`). If the error returns after a `pnpm install`, run from
