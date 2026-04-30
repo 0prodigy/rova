@@ -21,6 +21,8 @@ RESET  := \033[0m
         sb-start sb-stop sb-status sb-reset migrate migrate-local seed \
         test test-agent test-web lint build-web \
         bare-agent bare-web bare-stop bare-logs bare-logs-agent bare-logs-web \
+        cloud-dev cloud-stop cloud-restart cloud-status cloud-logs cloud-logs-agent cloud-logs-web \
+        cloud-ingest cloud-match cloud-litellm cloud-litellm-stop \
         dev dev-stop stop status health goal \
         clean nuke doctor
 
@@ -37,6 +39,8 @@ help:  ## show this help
 	@awk 'BEGIN{FS=":.*?## "}; /^[a-zA-Z_-]+:.*?## \[check\] / {sub(/\[check\] /, "", $$2); printf "  $(GREEN)%-16s$(RESET) %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 	@printf "\n$(BOLD)Bare-metal dev (fast single-service iteration, skips Docker):$(RESET)\n"
 	@awk 'BEGIN{FS=":.*?## "}; /^[a-zA-Z_-]+:.*?## \[bare\] / {sub(/\[bare\] /, "", $$2); printf "  $(GREEN)%-16s$(RESET) %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@printf "\n$(BOLD)Cloud-DB dev (cloud Supabase + bare-metal agent + web, no docker):$(RESET)\n"
+	@awk 'BEGIN{FS=":.*?## "}; /^[a-zA-Z_-]+:.*?## \[cloud\] / {sub(/\[cloud\] /, "", $$2); printf "  $(GREEN)%-20s$(RESET) %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 	@printf "\n$(BOLD)Ops:$(RESET)\n"
 	@awk 'BEGIN{FS=":.*?## "}; /^[a-zA-Z_-]+:.*?## \[ops\] / {sub(/\[ops\] /, "", $$2); printf "  $(GREEN)%-16s$(RESET) %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 	@printf "\n$(BOLD)Typical first run:$(RESET)\n"
@@ -174,6 +178,101 @@ bare-logs-agent: ## [bare] tail rova-agent log only
 bare-logs-web: ## [bare] tail next.js log only
 	@test -f $(LOG_DIR)/app.log || (printf "web not running\n" && exit 1)
 	@tail -F $(LOG_DIR)/app.log
+
+# ─── cloud dev mode (recommended): cloud Supabase + bare-metal agent+web ─
+# Use when:  app/.env.local + rova-agent/.env.local point at cloud Supabase.
+# What runs: Next.js on :3000, rova-agent on :8000. Nothing in docker.
+# Optional:  litellm + inngest dev as Python processes (see `cloud-litellm`).
+
+cloud-dev: $(LOG_DIR) ## [cloud] start agent + web bare-metal (cloud DB, no docker)
+	@printf "$(CYAN)1/3 stopping any existing processes on :3000 and :8000...$(RESET)\n"
+	@for p in 3000 8000; do \
+	  pid=$$(lsof -ti:$$p 2>/dev/null); \
+	  [ -n "$$pid" ] && kill -9 $$pid 2>/dev/null || true; \
+	done
+	@printf "$(CYAN)2/3 starting rova-agent on :8000...$(RESET)\n"
+	@cd $(AGENT_DIR) && nohup uv run uvicorn rova_agent.main:app --host 0.0.0.0 --port 8000 --reload > $(LOG_DIR)/agent.log 2>&1 & echo $$! > $(LOG_DIR)/agent.pid
+	@printf "$(CYAN)3/3 starting next.js on :3000...$(RESET)\n"
+	@cd $(APP_DIR) && nohup npm run dev > $(LOG_DIR)/app.log 2>&1 & echo $$! > $(LOG_DIR)/app.pid
+	@printf "$(YELLOW)waiting for health (~10s)...$(RESET)\n"
+	@for i in 1 2 3 4 5 6 7 8 9 10; do \
+	  agent_ok=$$(curl -fsS --max-time 1 http://localhost:8000/health 2>/dev/null | grep -c '"ok"' || echo 0); \
+	  web_ok=$$(curl -fsS --max-time 1 http://localhost:3000/api/health 2>/dev/null | grep -c '"ok"' || echo 0); \
+	  if [ "$$agent_ok" = "1" ] && [ "$$web_ok" = "1" ]; then break; fi; \
+	  sleep 1; \
+	done
+	@$(MAKE) --no-print-directory cloud-status
+
+cloud-stop: ## [cloud] stop agent + web bare-metal
+	@for svc in agent app; do \
+	  if [ -f $(LOG_DIR)/$$svc.pid ]; then \
+	    pid=$$(cat $(LOG_DIR)/$$svc.pid); \
+	    if kill -0 $$pid 2>/dev/null; then kill $$pid && printf "$(YELLOW)stopped $$svc (pid $$pid)$(RESET)\n"; fi; \
+	    rm -f $(LOG_DIR)/$$svc.pid; \
+	  fi; \
+	done
+	@for p in 3000 8000; do \
+	  pid=$$(lsof -ti:$$p 2>/dev/null); \
+	  if [ -n "$$pid" ]; then kill -9 $$pid 2>/dev/null && printf "$(YELLOW)cleaned port $$p (pid $$pid)$(RESET)\n"; fi; \
+	done
+	@printf "$(GREEN)✓ cloud-dev stopped$(RESET)\n"
+
+cloud-restart: cloud-stop cloud-dev ## [cloud] stop + start agent + web
+
+cloud-status: ## [cloud] check :3000 and :8000 listening + DB-connected
+	@printf "$(BOLD)$(CYAN)── Cloud-dev status ──$(RESET)\n"
+	@for entry in "rova-agent:8000:/health" "next.js:3000:/api/health"; do \
+	  name=$${entry%%:*}; rest=$${entry#*:}; port=$${rest%%:*}; path=$${rest##*:}; \
+	  body=$$(curl -fsS --max-time 2 "http://localhost:$$port$$path" 2>/dev/null || true); \
+	  if [ -n "$$body" ]; then \
+	    printf "  $(GREEN)●$(RESET) %-12s :%s  $(GREEN)%.60s$(RESET)\n" "$$name" "$$port" "$$body"; \
+	  else \
+	    printf "  $(RED)○$(RESET) %-12s :%s  $(RED)not responding$(RESET)\n" "$$name" "$$port"; \
+	  fi; \
+	done
+	@printf "\n  logs: $(LOG_DIR)/agent.log + $(LOG_DIR)/app.log\n"
+	@printf "  tail: $(BOLD)make cloud-logs$(RESET)  |  open: http://localhost:3000\n"
+
+cloud-logs: ## [cloud] tail both rova-agent + next.js logs
+	@test -d $(LOG_DIR) || (printf "no logs yet — run 'make cloud-dev' first\n" && exit 1)
+	@tail -F $(LOG_DIR)/agent.log $(LOG_DIR)/app.log
+
+cloud-logs-agent: ## [cloud] tail rova-agent only
+	@test -f $(LOG_DIR)/agent.log || (printf "agent not running\n" && exit 1)
+	@tail -F $(LOG_DIR)/agent.log
+
+cloud-logs-web: ## [cloud] tail next.js only
+	@test -f $(LOG_DIR)/app.log || (printf "web not running\n" && exit 1)
+	@tail -F $(LOG_DIR)/app.log
+
+cloud-ingest: ## [cloud] POST /api/jobs/ingest — pulls real jobs from Greenhouse + Lever into cloud DB
+	@printf "$(CYAN)hitting /api/jobs/ingest (cloud DB, ~15-30s)...$(RESET)\n"
+	@resp=$$(curl -fsS --max-time 300 -X POST http://localhost:3000/api/jobs/ingest -H 'Content-Type: application/json' -d '{}' 2>&1); \
+	  if [ -z "$$resp" ]; then \
+	    printf "$(RED)ingest failed — is next.js running on :3000?$(RESET)\n"; exit 1; \
+	  fi; \
+	  printf "  $(GREEN)response:$(RESET) $$resp\n" | head -c 800; printf "\n"
+
+cloud-match: ## [cloud] POST /api/jobright/match — score user's primary resume against jobs (needs LiteLLM up)
+	@printf "$(CYAN)hitting /api/jobright/match (LLM scoring, ~60s for 100 jobs)...$(RESET)\n"
+	@curl -fsS --max-time 300 -X POST http://localhost:3000/api/jobright/match \
+	  -H 'Content-Type: application/json' -d '{}' \
+	  || printf "$(RED)match failed — is LiteLLM proxy up on :4000?$(RESET)\n"
+
+cloud-litellm: $(LOG_DIR) ## [cloud] start LiteLLM proxy as Python process on :4000 (no docker)
+	@pid=$$(lsof -ti:4000 2>/dev/null); [ -n "$$pid" ] && kill -9 $$pid 2>/dev/null || true
+	@cd $(AGENT_DIR) && (uv run python -c "import litellm.proxy" 2>/dev/null || (printf "$(YELLOW)installing litellm[proxy] into rova-agent venv…$(RESET)\n" && uv pip install -q 'litellm[proxy]' 2>&1 | tail -3))
+	@cd $(AGENT_DIR) && nohup uv run litellm --config $(ROOT)/infra/litellm/config.yaml --port 4000 > $(LOG_DIR)/litellm.log 2>&1 & echo $$! > $(LOG_DIR)/litellm.pid
+	@sleep 5 && printf "$(GREEN)✓ litellm$(RESET)    → http://localhost:4000 (log: $(LOG_DIR)/litellm.log)\n"
+	@printf "  health: $$(curl -fsS --max-time 2 http://localhost:4000/health/liveliness 2>/dev/null || echo 'starting — check log: tail -F $(LOG_DIR)/litellm.log')\n"
+
+cloud-litellm-stop: ## [cloud] stop LiteLLM proxy
+	@if [ -f $(LOG_DIR)/litellm.pid ]; then \
+	  pid=$$(cat $(LOG_DIR)/litellm.pid); \
+	  kill $$pid 2>/dev/null && printf "$(YELLOW)stopped litellm$(RESET)\n" || true; \
+	  rm -f $(LOG_DIR)/litellm.pid; \
+	fi
+	@pid=$$(lsof -ti:4000 2>/dev/null); [ -n "$$pid" ] && kill -9 $$pid 2>/dev/null && printf "$(YELLOW)cleaned port 4000$(RESET)\n" || true
 
 # ─── dev mode (recommended): DB+LiteLLM in Docker, agent+web bare-metal ─
 
