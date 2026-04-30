@@ -38,6 +38,13 @@ const ACTIONS: Record<ActionKey, ActionConfig> = {
     endpoint: "/api/jobright/match",
     onResult: (j, status) => {
       if (status >= 400) return (j.error as string) ?? `Match failed (HTTP ${status}).`;
+      // 202 = async batch job fired
+      if (status === 202) {
+        const total = (j.total_unscored as number) ?? 0;
+        const runId = j.run_id as string | undefined;
+        const base = `Scoring ${total} jobs in background.`;
+        return runId ? `${base} Track at /runs/${runId.slice(0, 8)}…` : base;
+      }
       const scored = (j.scored as number) ?? 0;
       const total = (j.total as number) ?? 0;
       const errors = (j.errors as unknown[] | undefined)?.length ?? 0;

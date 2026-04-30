@@ -46,6 +46,7 @@ def get_all_functions() -> list[Any]:
     from rova_agent.workflows.integrity_cron import register_integrity_cron_functions
     from rova_agent.workflows.heartbeat_cron import register_heartbeat_cron_functions
     from rova_agent.workflows.run_control import register_run_control_functions
+    from rova_agent.workflows.match_scoring import register_match_scoring_functions
     from rova_agent.inngest_handlers.skill_requested import register_skill_request_functions
 
     client = get_inngest_client()
@@ -56,6 +57,7 @@ def get_all_functions() -> list[Any]:
     functions.extend(register_integrity_cron_functions(client))
     functions.extend(register_heartbeat_cron_functions(client))
     functions.extend(register_run_control_functions(client))
+    functions.extend(register_match_scoring_functions(client))
     functions.extend(register_skill_request_functions(client))
 
     logger.info("workflows.registered", count=len(functions))

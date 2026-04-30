@@ -45,7 +45,9 @@ interface MatchError {
 
 const RUBRIC = RUBRICS.career_v1;
 const LLM_CONCURRENCY = 5;
-const JOB_LIMIT = 100;
+/** Jobs scored inline (sync path). Above this threshold we fire Inngest. */
+const SYNC_THRESHOLD = 50;
+const JOB_LIMIT = 50; // sync path cap — also the Inngest batch size
 const JD_TRUNCATE = 4000;
 const RESUME_TRUNCATE = 4000;
 
@@ -250,16 +252,123 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Pull most-recent jobs.
-  const { data: jobRows, error: jobErr } = await sb
+  // Count unscored jobs for this resume to decide sync vs async path.
+  const { count: unscoredCount, error: countErr } = await sb
     .from("jobs")
-    .select("id, title, company, location, jd")
-    .order("posted_at", { ascending: false, nullsFirst: false })
-    .limit(JOB_LIMIT);
-  if (jobErr) {
-    return NextResponse.json({ error: jobErr.message }, { status: 500 });
+    .select("id", { count: "exact", head: true })
+    .not(
+      "id",
+      "in",
+      `(SELECT job_id FROM match_scores WHERE resume_id = '${resume.id}')`,
+    );
+  if (countErr) {
+    return NextResponse.json({ error: countErr.message }, { status: 500 });
   }
-  const jobs = (jobRows ?? []) as JobLite[];
+  const totalUnscored = unscoredCount ?? 0;
+
+  if (totalUnscored === 0) {
+    // Check whether there are any jobs at all.
+    const { count: jobCount } = await sb
+      .from("jobs")
+      .select("id", { count: "exact", head: true });
+    if (!jobCount) {
+      return NextResponse.json({
+        scored: 0,
+        errors: [],
+        hint: "No jobs in DB — run /api/jobs/ingest first.",
+      });
+    }
+    return NextResponse.json({
+      scored: 0,
+      total: 0,
+      resume_id: resume.id,
+      errors: [],
+      hint: "All jobs already scored for this resume.",
+    });
+  }
+
+  // ── Async path: fire Inngest and return 202 ──────────────────────────────
+  if (totalUnscored > SYNC_THRESHOLD) {
+    // Create an agent_runs tracking row so the run-detail UI can render progress.
+    const runId = crypto.randomUUID();
+    const { error: runErr } = await sb.from("agent_runs").insert({
+      id: runId,
+      user_id: userId,
+      goal_type: "user_defined",
+      goal: "match_scoring",
+      status: "running",
+      current_node: "match_scoring",
+      current_thought: `Scoring ${totalUnscored} jobs in batches of 50…`,
+      params: { resume_id: resume.id, total_jobs: totalUnscored, batch_size: 50 },
+    });
+    if (runErr) {
+      return NextResponse.json({ error: runErr.message }, { status: 500 });
+    }
+
+    // Fire the Inngest event.
+    const inngestEventKey = process.env.INNGEST_EVENT_KEY;
+    if (!inngestEventKey) {
+      console.warn("[match] INNGEST_EVENT_KEY not set; match_scoring event not fired");
+    } else {
+      const inngestUrl = process.env.INNGEST_BASE_URL ?? "https://inn.gs/e";
+      const payload = {
+        name: "rova/career.match_scoring",
+        id: `${runId}:match_scoring:${Date.now()}`,
+        data: {
+          run_id: runId,
+          user_id: userId,
+          resume_id: resume.id,
+        },
+      };
+      try {
+        const resp = await fetch(`${inngestUrl}/${inngestEventKey}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!resp.ok) {
+          console.error("[match] Inngest dispatch failed:", await resp.text());
+        }
+      } catch (e) {
+        console.error("[match] Inngest dispatch error:", e);
+      }
+    }
+
+    return NextResponse.json(
+      {
+        async: true,
+        run_id: runId,
+        total_unscored: totalUnscored,
+        resume_id: resume.id,
+        message: `Scoring ${totalUnscored} jobs in background — watch progress at /runs/${runId}`,
+      },
+      { status: 202 },
+    );
+  }
+
+  // ── Sync path: score inline (≤50 jobs) ──────────────────────────────────
+
+  // Pull unscored jobs only (up to SYNC_THRESHOLD).
+  const { data: jobRows, error: jobErr } = await sb
+    .rpc("get_unscored_jobs", { p_resume_id: resume.id, p_limit: JOB_LIMIT })
+    .select();
+  // Fall back to plain select if the RPC doesn't exist yet.
+  const useFallback = jobErr != null;
+  let jobs: JobLite[] = [];
+  if (useFallback) {
+    const { data: fallbackRows, error: fallbackErr } = await sb
+      .from("jobs")
+      .select("id, title, company, location, jd")
+      .order("posted_at", { ascending: false, nullsFirst: false })
+      .limit(JOB_LIMIT);
+    if (fallbackErr) {
+      return NextResponse.json({ error: fallbackErr.message }, { status: 500 });
+    }
+    jobs = (fallbackRows ?? []) as JobLite[];
+  } else {
+    jobs = (jobRows ?? []) as JobLite[];
+  }
+
   if (jobs.length === 0) {
     return NextResponse.json({
       scored: 0,

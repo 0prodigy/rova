@@ -66,6 +66,7 @@ async def _heartbeat_tick() -> dict:
         SELECT id::text AS id
           FROM public.agent_runs
          WHERE status::text NOT IN ({skip_csv})
+           AND goal IS DISTINCT FROM 'match_scoring'
     """
     async with pool.acquire() as conn:
         rows = await conn.fetch(select_sql)
