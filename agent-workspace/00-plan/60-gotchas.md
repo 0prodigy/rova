@@ -198,3 +198,63 @@ no-op shim.
 - `routes/goals.py:_demo_plan` and `_prereq_for` delegate to the planner's
   deterministic plan/prereq for fleet kinds, so the UI's intake card
   matches the actual run shape. Don't drift these.
+
+## Fleet goal-kind run loop — three gotchas resolved (W2-T2 fix, 2026-04-30)
+
+When the deterministic-plan path was wired in commit `00ed4fc`, three latent
+issues caused fleet runs to loop forever and never write `agent_observations`:
+
+1. **Event data dropped `goal_kind`.** `routes/goals.py` emitted
+   `rova/goal.activated` with `params=req.required_values` only. The
+   `_drive_real_graph` handler reads `params.get("goal_kind")`, which
+   silently fell back to `"other"` and bypassed the deterministic shortcut
+   in `Planner.run`. Now: `params={"goal_kind", "required_values"}`. If you
+   add a new field on the `start` request, it must be threaded through
+   `params` too — there's no contract type guarding it.
+
+2. **Researcher's ReAct loop is hard-bound to LiteLLM proxy.**
+   `agents/researcher.py:_run_react` instantiates `langchain_openai.ChatOpenAI`
+   pointed at `LITELLM_BASE_URL` (defaults to `http://litellm:4000`). On
+   bare-metal stacks where the litellm container isn't running, every
+   researcher call dies with `httpx.ConnectError: nodename nor servname
+   provided`. The fix is to honor `node.tool` when set (deterministic plans
+   always set it) and call the tool directly via `executor_args.build_args`
+   + the registry, skipping the ReAct loop. **Open issue**: critic-appended
+   research nodes have no `tool` field and still hit `_run_react`. Long-term
+   fix is to make `_run_react` BYOK-aware (re-route to the user's actual
+   provider when `PG_CRYPT_KEY` is set + a key exists).
+
+3. **Observer LLM penalizes empty-by-design tool results as `partial`.**
+   When `memory_search` or `swipe_match` returns `[]` for a fresh user, the
+   classifier rationalizes "findings insufficient" and trips the regression
+   threshold (2 partials → critic). The fix is a heuristic short-circuit in
+   `Observer._classify`: when `node.get("tool")` is set (deterministic plan
+   marker) AND `outcome.ok=True`, mark `done` without an LLM call. The LLM
+   judgment still runs for non-deterministic plans where tool selection
+   was an LLM decision and intent satisfaction matters.
+
+## Bare-metal env loading: `set -a && source .env`
+
+The `Settings` model uses `pydantic-settings` with `env_file=(".env",
+".env.local")`, but **only fields declared on the model** are loaded.
+`OPENAI_API_KEY` is referenced by `embeddings.py` via `os.getenv` — if the
+shell that launches uvicorn doesn't export it, `memory_search` and
+`swipe_match` log `embed_failed`. Always launch via:
+```
+cd rova-agent && set -a && source .env && source .env.local && set +a && \
+  PYTHONPATH=src .venv/bin/uvicorn rova_agent.main:app ...
+```
+The Makefile/dev-up scripts do this; only matters when restarting uvicorn
+manually. If you see `memory_search.embed_failed` after a restart, your
+shell didn't export the .env vars.
+
+## Heartbeat cron doesn't sync `agent_runs.status`
+
+`workflows/heartbeat_cron.py:_heartbeat_run` updates `current_node`,
+`current_step`, `current_thought`, `wait_reason` but **not** `status`. So
+when LangGraph terminates at a HITL interrupt (`status="awaiting_human"`
+returned from `goal_activated.tick_done`), the `agent_runs.status` column
+stays `"running"` until the next graph tick (which won't happen until the
+user resumes). The Inngest event log is authoritative; the DB row can lag.
+Fixup ticket: project the canonical state.status from the LangGraph
+checkpointer onto the `agent_runs.status` column on every heartbeat tick.

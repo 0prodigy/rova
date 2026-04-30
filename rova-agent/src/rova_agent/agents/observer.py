@@ -51,12 +51,34 @@ class Observer(BaseExpertAgent):
             llm_chat_fn = llm_chat
         self._llm = llm_chat_fn
 
-    async def _classify(self, *, step: dict, intent: str, run_id: str, user_id: str) -> dict:
+    async def _classify(
+        self,
+        *,
+        step: dict,
+        intent: str,
+        run_id: str,
+        user_id: str,
+        node: dict | None = None,
+    ) -> dict:
         # Heuristic short-circuit on missing outcome
         outcome = step.get("outcome") or {}
         if outcome.get("ok") is False:
             return {"node_status": "failed", "kpi_delta": {"observer": -1.0},
                     "regression": False, "rationale": "outcome.ok=false"}
+        # Heuristic short-circuit (W2-T2): when a deterministic plan node
+        # (one that carries a `tool` field, set by Planner._run_deterministic
+        # for the 5 fleet kinds) ran successfully, mark done without an LLM
+        # judgment. The LLM observer otherwise penalizes empty-by-design
+        # results (e.g. memory_search / swipe_match returning [] on a fresh
+        # user) as "partial", which trips the regression threshold and
+        # triggers a critic loop. The tool's contract — outcome.ok=True —
+        # already says it ran correctly. Non-deterministic plans (LLM-picked
+        # tools) still go through the LLM observer to enforce intent match.
+        if outcome.get("ok") is True and node and node.get("tool"):
+            return {"node_status": "done",
+                    "kpi_delta": {"observer": 1.0},
+                    "regression": False,
+                    "rationale": f"preset_tool={node.get('tool')} ok"}
         system = _load_prompt()
         user = (
             f"intent: {intent!r}\n"
@@ -94,9 +116,21 @@ class Observer(BaseExpertAgent):
         verdict = await self._classify(
             step=last, intent=intent,
             run_id=state["run_id"], user_id=state["user_id"],
+            node=node,
         )
         node_status = verdict.get("node_status", "partial")
         kpi_delta = verdict.get("kpi_delta") or {}
+        logger.info(
+            "observer.verdict",
+            run_id=state["run_id"],
+            node_id=cur_id,
+            tick=state.get("tick", 0),
+            step_agent=last.get("agent"),
+            step_tool=(last.get("tool_call") or {}).get("tool"),
+            outcome_ok=(last.get("outcome") or {}).get("ok"),
+            node_status=node_status,
+            rationale=(verdict.get("rationale") or "")[:200],
+        )
 
         # Update plan node status
         if node:
