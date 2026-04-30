@@ -183,6 +183,13 @@ async def _handle_resume(
 
         if not snap_next and not snap_values:
             # No checkpoint at all — graph never reached a savepoint.
+            # For a `paused` row with no checkpoint we still flip status back
+            # to `running` and clear `paused_at` so the operator's force-
+            # resume click is visibly effective in the UI. The graph has no
+            # state to advance, so we just unstick the flag and emit an
+            # alert for audit. For `awaiting_human` / `blocked` we leave the
+            # row as-is — those states encode genuine wait conditions that
+            # a bare resume cannot satisfy.
             await _emit_alert(
                 user_id=owner_id,
                 alert_kind="manual_resume_no_checkpoint",
@@ -193,6 +200,23 @@ async def _handle_resume(
                 ),
                 details={"status": status, "reason": reason, "by": user_id},
             )
+            if status == "paused":
+                async with pool.acquire() as conn:
+                    await conn.execute(
+                        """
+                        UPDATE public.agent_runs
+                           SET status = 'running',
+                               resumed_at = now(),
+                               paused_at = NULL
+                         WHERE id = $1::uuid
+                           AND status = 'paused'
+                        """,
+                        run_id,
+                    )
+                return {
+                    "action": "unstuck",
+                    "reason": "no_checkpoint_paused_unstuck",
+                }
             return {"action": "noop", "reason": "no_checkpoint"}
 
         if status == "paused" and not snap_next:

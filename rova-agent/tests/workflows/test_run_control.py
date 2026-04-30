@@ -199,9 +199,16 @@ async def test_resume_illegal_state_emits_alert(store, fake_pool, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_resume_no_checkpoint_emits_alert(store, fake_pool, monkeypatch):
+async def test_resume_no_checkpoint_paused_unstucks_row(
+    store, fake_pool, monkeypatch,
+):
     """A resumable status (paused) but with empty next + empty values =>
-    no checkpoint exists; emit alert and skip graph invoke."""
+    no checkpoint exists. The handler emits the audit alert AND clears the
+    `paused` flag (status→running, paused_at→NULL, resumed_at→now()) so the
+    operator's force-resume click is visibly effective in the UI even when
+    the graph never reached a savepoint. Awaiting_human / blocked rows are
+    NOT auto-unstuck (covered in test_resume_no_checkpoint_blocked_noop).
+    """
     run_id = str(uuid.uuid4())
     user_id = str(uuid.uuid4())
     owner_id = str(uuid.uuid4())
@@ -231,13 +238,24 @@ async def test_resume_no_checkpoint_emits_alert(store, fake_pool, monkeypatch):
             run_id=run_id, user_id=user_id, reason="manual",
         )
 
-    assert result == {"action": "noop", "reason": "no_checkpoint"}
+    assert result == {
+        "action": "unstuck",
+        "reason": "no_checkpoint_paused_unstuck",
+    }
     fake_graph.ainvoke.assert_not_awaited()
+    # Audit alert still fires for the no-checkpoint path.
     alert_args = next(
         args for sql, args in store["execute_calls"]
         if "INSERT INTO public.operator_alerts" in sql
     )
     assert alert_args[1] == "manual_resume_no_checkpoint"
+    # The unstick UPDATE flips status='running' + paused_at=NULL.
+    assert any(
+        "UPDATE public.agent_runs" in sql
+        and "running" in sql
+        and "paused_at = NULL" in sql
+        for sql, _ in store["execute_calls"]
+    )
 
 
 # ── Pause ────────────────────────────────────────────────────────────────────
