@@ -198,7 +198,10 @@ ARG_BUILDERS: dict[str, Callable[[dict], dict]] = {
     "creator_schedule": _args_creator_schedule,
     "post_publish": _args_post_publish,
     "portals_scan": _args_portals_scan,
-    "profile_match": _args_profile_match,
+    # profile_match deliberately NOT registered: the deterministic portal_scan
+    # plan no longer scores inline (schema mismatched the tool's pydantic
+    # spec). Real scoring lives in the W2-T3 background workflow. Function
+    # kept for a possible future revisit.
     "memory_search": _args_memory_search,
 }
 

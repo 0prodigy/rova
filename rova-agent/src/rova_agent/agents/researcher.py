@@ -112,24 +112,65 @@ class Researcher(BaseExpertAgent):
                 system=system, user=user, tools=self._tools,
                 run_id=run_id, user_id=user_id,
             )
-        # Lazy default — production path uses LangChain's create_agent with a
-        # ChatOpenAI that targets the LiteLLM proxy.
-        from langchain_openai import ChatOpenAI
+        # Lazy default. Two paths:
+        #   1. BYOK: user has a personal LLM key — call provider directly
+        #      (matches llm_chat() doctrine; needed on bare-metal where no
+        #      LiteLLM container is running).
+        #   2. Fallback: LiteLLM proxy (docker / system-key path).
         from langgraph.prebuilt import create_react_agent
+        from rova_agent.byok import _model_for, fetch_user_key
         from rova_agent.settings import get_settings
 
         settings = get_settings()
-        llm = ChatOpenAI(
-            base_url=settings.LITELLM_BASE_URL + "/v1",
-            api_key=settings.LITELLM_MASTER_KEY,
-            model="rova-exec",
-            temperature=0.2,
-            default_headers={
-                "x-rova-run-id": run_id,
-                "x-rova-user-id": user_id,
-                "x-rova-role": "rova-exec",
-            },
-        )
+        # Treat researcher's ReAct loop like a planning role — pick the more
+        # capable model (gpt-4o / claude-sonnet) per byok._model_for.
+        role = "rova-plan"
+        llm = None
+        if settings.PG_CRYPT_KEY and user_id:
+            try:
+                user_key = await fetch_user_key(user_id, settings.PG_CRYPT_KEY)
+            except Exception as exc:
+                logger.warning("researcher.byok.fetch_failed", err=str(exc))
+                user_key = None
+            if user_key is not None:
+                model = _model_for(user_key.provider, role)
+                if user_key.provider == "openai":
+                    from langchain_openai import ChatOpenAI
+                    llm = ChatOpenAI(
+                        model=model, api_key=user_key.key,
+                        temperature=0.2,
+                    )
+                elif user_key.provider == "anthropic":
+                    from langchain_anthropic import ChatAnthropic
+                    llm = ChatAnthropic(
+                        model=model, api_key=user_key.key,
+                        temperature=0.2,
+                    )
+                elif user_key.provider == "gemini":
+                    try:
+                        from langchain_google_genai import ChatGoogleGenerativeAI
+                        llm = ChatGoogleGenerativeAI(
+                            model=model, google_api_key=user_key.key,
+                            temperature=0.2,
+                        )
+                    except ImportError:
+                        logger.warning("researcher.byok.gemini_missing_pkg")
+                        llm = None
+                logger.info("researcher.byok.routed", provider=user_key.provider,
+                             model=model, run_id=run_id)
+        if llm is None:
+            from langchain_openai import ChatOpenAI
+            llm = ChatOpenAI(
+                base_url=settings.LITELLM_BASE_URL + "/v1",
+                api_key=settings.LITELLM_MASTER_KEY,
+                model="rova-exec",
+                temperature=0.2,
+                default_headers={
+                    "x-rova-run-id": run_id,
+                    "x-rova-user-id": user_id,
+                    "x-rova-role": "rova-exec",
+                },
+            )
         graph = create_react_agent(llm, self._tools)
         result = await graph.ainvoke(
             {"messages": [{"role": "system", "content": system},

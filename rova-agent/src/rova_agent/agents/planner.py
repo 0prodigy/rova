@@ -141,17 +141,25 @@ def _deterministic_plan(kind: str) -> list[dict]:
              "depends_on": ["n4"], "status": "pending"},
         ]
     if kind == "portal_scan":
+        # Inline single-job scoring at n3 was wrong-shape: it called
+        # profile_match with {user_id, resume_id, scan_results} but the tool
+        # expects {resume, jd, weights}. Real match scoring happens in the
+        # W2-T3 background workflow (event rova/career.match_scoring,
+        # 50-job chunks). Here we just emit a card listing the top-N from
+        # the scan and point the user at "Run match" on the dashboard.
         return [
             {"id": "n1", "agent": "researcher", "intent": "Recall prior scan results",
              "tool": "memory_search", "depends_on": [], "status": "pending"},
             {"id": "n2", "agent": "executor", "intent": "Scan enabled company portals for new jobs",
              "tool": "portals_scan", "depends_on": ["n1"], "status": "pending"},
-            {"id": "n3", "agent": "executor", "intent": "Score top jobs against user resume",
-             "tool": "profile_match", "depends_on": ["n2"], "status": "pending"},
-            {"id": "n4", "agent": "hitl_composer", "intent": "Show top-N matched jobs as approval card",
+            {"id": "n3", "agent": "hitl_composer",
+             "intent": "Compose approval card titled 'Top jobs from your scan' listing the top "
+                        "10 results from n2 (company name, title, apply link). The card's "
+                        "instructions must say: \"Click 'Run match' on the dashboard to "
+                        "background-score these against your resume.\"",
+             "depends_on": ["n2"], "status": "pending"},
+            {"id": "n4", "agent": "observer", "intent": "Verify scan completion",
              "depends_on": ["n3"], "status": "pending"},
-            {"id": "n5", "agent": "observer", "intent": "Verify scan completion",
-             "depends_on": ["n4"], "status": "pending"},
         ]
     return []
 
