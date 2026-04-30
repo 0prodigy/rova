@@ -212,6 +212,15 @@ curl -X POST http://localhost:3000/api/creator/posts \
 
 ## 7. If something fails
 
+- **`Error: Can't resolve 'tailwindcss' in '/Users/prodigy/prodigy/social-agent'`** →
+  pnpm + Turbopack interaction. Already fixed in this push via `app/.npmrc`
+  (`node-linker=hoisted`). If the error returns after a `pnpm install`, run from
+  `app/`:
+  ```bash
+  rm -rf node_modules .next
+  CI=true pnpm install
+  npm run dev
+  ```
 - **502 on `/api/jobright/match`** → LiteLLM proxy not running. Either start it
   (§1.3) or skip this step.
 - **502 on goal-start flows** → rova-agent not running. Start it (§1.2).
