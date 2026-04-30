@@ -5,6 +5,30 @@
 > fix while working (esp. infra/env/migration/Inngest/Supabase), append a
 > new entry in your final commit so the next wave doesn't relearn it.
 
+## BYOK / pgcrypto search_path (Wave 2, fixed in migration 004)
+
+The SECURITY DEFINER functions `set_user_llm_key`, `get_user_llm_key`, `touch_user_llm_key_used` were created with `SET search_path TO 'public', 'pg_catalog'`. On Supabase, `pgcrypto` lives in the `extensions` schema, so calls fail with `function pgp_sym_encrypt(text, text) does not exist`. Migration `20260501030000_004_byok_search_path_fix.sql` adds `extensions` to each function's search_path. Apply this whenever you create new SECURITY DEFINER fns that use pgcrypto.
+
+## Auth in headless / programmatic test sessions
+
+Magic-link auth doesn't survive the `supabase.co → localhost:3000` redirect when the project's allowed Redirect URLs only include the bare origin (not `/auth/callback`). For programmatic-test sessions, prefer service-role programmatic seed of session cookies, or use the password-grant `/auth/v1/token?grant_type=password` flow with a known test user. Don't try to fix this with magic links unless you also extend the allow-list.
+
+## Inngest silent-failure semantics
+
+If a `goal.activated` run fails (e.g. LLM 401 → `step_errored`), the `agent_runs` row stays at the last heartbeat'd `current_node` and `last_error` stays empty unless the handler explicitly writes it. Inspect `/v1/events/<event_id>/runs` on Inngest dev API for the real error. Don't trust the DB row alone when debugging.
+
+## BYOK provider selection (anthropic ↔ openai)
+
+`_model_for(provider, role)` in `rova-agent/src/rova_agent/byok.py` already maps both:
+- `anthropic` → `claude-sonnet-4-5-20250929` / `claude-haiku-4-5-20251001`
+- `openai` → `gpt-4o` / `gpt-4o-mini`
+
+System supports either; the row's `provider` column drives selection per call. One key per user (unique on `user_id`); switching providers replaces the row. Don't add multi-provider-per-user complexity unless requested.
+
+## Fleet goal-kind run-to-completion gap (Wave 2 partial)
+
+Verified end-to-end on cloud Supabase: a `creator_compose` goal starts cleanly, BYOK middleware injects the OpenAI key, planner ran successfully, graph advanced to `current_node='critic'`, heartbeat cron updates visible in `agent_runs`. **Gap**: run did not terminate within 90s; no `agent_observations` rows appeared (executor tools may not have been invoked, or observation writes from W2-T2 nodes are missing). Fixup ticket: trace the planner→executor handoff for the 5 fleet kinds; ensure each tool invocation calls `record_outcome` so the step log on the run-detail UI shows progress.
+
 ## Stack bring-up
 
 - `make cloud-dev` brings up Next.js (3000) + rova-agent (8000) against the
