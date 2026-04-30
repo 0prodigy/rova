@@ -80,7 +80,24 @@ async def _drive_real_graph(
     from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
     from rova_agent.agents.graph import build_real_graph
     from rova_agent.agents.state import make_initial_state
+    from rova_agent.db import get_pool
     from rova_agent.settings import get_settings
+
+    # Pause guard (W1-T4): if the operator paused this run before the handler
+    # picked the event up, do not drive the graph. The heartbeat cron skips
+    # paused rows; resume is via rova/run.resume.requested.
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        existing_status = await conn.fetchval(
+            "SELECT status::text FROM public.agent_runs "
+            "WHERE id = $1::uuid",
+            run_id,
+        )
+    if existing_status == "paused":
+        logger.info(
+            "goal_activated.skipped_paused", run_id=run_id, user_id=user_id,
+        )
+        return {"status": "paused", "skipped": True}
 
     settings = get_settings()
     goal_kind = params.get("goal_kind") or "other"

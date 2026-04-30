@@ -27,6 +27,11 @@ RUN_QUESTION_PENDING: str = "rova/run.question_pending"
 RUN_OUTCOME_RECORDED: str = "rova/run.outcome_recorded"
 SKILL_REQUEST: str = "rova/skill.request"
 
+# Run-control events (W1-T4). Operator-initiated state transitions.
+RUN_RESUME_REQUESTED: str = "rova/run.resume.requested"
+RUN_PAUSE_REQUESTED: str = "rova/run.pause.requested"
+RUN_CANCEL_REQUESTED: str = "rova/run.cancel.requested"
+
 # Legacy (pre-B5) event names — kept for backwards compat with queue.py
 RUN_APPROVED: str = "rova/run.approved"
 QUESTION_ASKED: str = "rova/question.asked"

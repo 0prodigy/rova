@@ -273,6 +273,30 @@ class ApprovalDecidedData(BaseModel):
     reason: str | None = None
 
 
+class RunResumeRequestedData(BaseModel):
+    """rova/run.resume.requested — operator clicked Force Resume (W1-T4)."""
+
+    run_id: str
+    user_id: str
+    reason: str | None = None
+
+
+class RunPauseRequestedData(BaseModel):
+    """rova/run.pause.requested — operator clicked Pause (W1-T4)."""
+
+    run_id: str
+    user_id: str
+    reason: str | None = None
+
+
+class RunCancelRequestedData(BaseModel):
+    """rova/run.cancel.requested — operator clicked Cancel (W1-T4)."""
+
+    run_id: str
+    user_id: str
+    reason: str | None = None
+
+
 class OutcomeObservedData(BaseModel):
     """rova/outcome.observed — emitted by platform webhooks or analytics polling (P5+)"""
 
