@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import ResumeUploader from "../_components/resume-uploader";
+import ByokSection from "../_components/byok-section";
 
 type Resume = {
   id: string;
@@ -126,6 +127,8 @@ export default function SettingsPage() {
           )}
         </ul>
       </section>
+
+      <ByokSection />
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Preferences</h2>

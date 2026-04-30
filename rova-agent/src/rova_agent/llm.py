@@ -24,7 +24,18 @@ from __future__ import annotations
 import structlog
 from openai import AsyncOpenAI, DefaultAsyncHttpxClient
 
+from rova_agent.byok import (
+    LLMCapExceededError,
+    call_provider_direct,
+    fetch_user_key,
+    spent_today_usd,
+    touch_user_key_used,
+)
+
 logger = structlog.get_logger(__name__)
+
+# Re-export so callers can `except llm.LLMCapExceededError`.
+__all__ = ["llm_chat", "get_llm_client", "LLMCapExceededError"]
 
 _client: AsyncOpenAI | None = None
 
@@ -79,6 +90,39 @@ async def llm_chat(
     """
     if role not in ("rova-plan", "rova-exec", "rova-classify"):
         raise ValueError(f"Unknown LiteLLM role: {role!r}. Must be rova-plan | rova-exec | rova-classify")
+
+    # ── BYOK path (Wave-2 T-W2-T1) ─────────────────────────────────────────
+    # If the caller has a stored personal LLM key in user_llm_keys, bypass
+    # the LiteLLM proxy and call the provider directly. Enforce the user's
+    # daily USD cap before the call.
+    from rova_agent.settings import get_settings as _get_settings
+    _settings = _get_settings()
+    if _settings.PG_CRYPT_KEY:
+        try:
+            user_key = await fetch_user_key(user_id, _settings.PG_CRYPT_KEY)
+        except Exception as exc:
+            logger.warning("byok.fetch.failed", user_id=user_id, err=str(exc))
+            user_key = None
+        if user_key is not None:
+            spent = await spent_today_usd(user_id)
+            if spent >= user_key.daily_usd_cap:
+                raise LLMCapExceededError(spent, user_key.daily_usd_cap)
+            content = await call_provider_direct(
+                user_key=user_key,
+                role=role,
+                messages=messages,
+                max_tokens=max_tokens,
+                temperature=temperature,
+            )
+            await touch_user_key_used(user_id)
+            logger.info(
+                "llm.chat.byok",
+                role=role,
+                provider=user_key.provider,
+                run_id=run_id,
+                user_id=user_id,
+            )
+            return content
 
     client = get_llm_client()
 

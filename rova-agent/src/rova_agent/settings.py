@@ -86,6 +86,14 @@ class Settings(BaseSettings):
         description="Inngest server base URL",
     )
 
+    # ── BYOK encryption (Wave 2) ─────────────────────────────────────────
+    # 32-byte hex secret used for pgp_sym_encrypt of user-provided LLM keys.
+    # See migration 003 + agent-workspace/00-plan/17-bootstrap-and-runbook.md.
+    PG_CRYPT_KEY: str | None = Field(
+        default=None,
+        description="Symmetric secret for pgcrypto pgp_sym_encrypt of user_llm_keys.",
+    )
+
     # ── Runtime tuning ────────────────────────────────────────────────────
     RUN_COST_CAP_USD: float = Field(
         default=1.00,
