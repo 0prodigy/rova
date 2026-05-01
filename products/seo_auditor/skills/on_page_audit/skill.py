@@ -3,10 +3,11 @@ products/seo-auditor — on-page-audit skill.
 
 Phase 0 Slice 0c: per-page LLM analysis. For each page in an audit, ask the
 LiteLLM proxy (rova-exec role -> gpt-4o-mini) for 3-8 structured findings,
-parse with Pydantic, persist to ext_seo_auditor.findings.
+parse with Pydantic, persist to <ext_schema>.findings.
 
-Reuses rova-agent's asyncpg pool (rova_agent.db) and LiteLLM gateway
-(rova_agent.llm.llm_chat). No new connection layer.
+Phase 1 Slice 1b: migrated off rova_agent.{db,llm} direct imports. DB and
+LLM access flow through system.{db,llm}; the schema is interpolated from
+PRODUCT.ext_schema via the `{schema}` placeholder.
 """
 
 from __future__ import annotations
@@ -18,8 +19,9 @@ from typing import Any, Literal
 import structlog
 from pydantic import BaseModel, Field, ValidationError
 
-from rova_agent.db import get_pool
-from rova_agent.llm import llm_chat
+from products.seo_auditor.product import PRODUCT
+from system.db import acquire, query
+from system.llm import llm_chat
 
 logger = structlog.get_logger(__name__)
 
@@ -139,7 +141,7 @@ async def _audit_one_page(
 async def run(inputs: dict[str, Any]) -> dict[str, Any]:
     """
     Args:
-      inputs.audit_id:    ext_seo_auditor.audits.id (required)
+      inputs.audit_id:    <ext_schema>.audits.id (required)
       inputs.model_role:  LiteLLM role group (default 'rova-exec')
 
     Returns:
@@ -149,17 +151,16 @@ async def run(inputs: dict[str, Any]) -> dict[str, Any]:
     model_role = inputs.get("model_role", "rova-exec")
     run_id = str(uuid.uuid4())
 
-    pool = await get_pool()
-    async with pool.acquire() as conn:
-        page_rows = await conn.fetch(
-            """
-            SELECT id, url, title, meta_description, h1, word_count, markdown
-              FROM ext_seo_auditor.pages
-             WHERE audit_id = $1::uuid
-             ORDER BY fetched_at
-            """,
-            audit_id,
-        )
+    page_rows = await query(
+        PRODUCT,
+        """
+        SELECT id, url, title, meta_description, h1, word_count, markdown
+          FROM {schema}.pages
+         WHERE audit_id = $1::uuid
+         ORDER BY fetched_at
+        """,
+        audit_id,
+    )
 
     if not page_rows:
         logger.warning("on_page_audit.no_pages", audit_id=audit_id)
@@ -194,12 +195,12 @@ async def run(inputs: dict[str, Any]) -> dict[str, Any]:
             )
             raise
 
-        async with pool.acquire() as conn:
+        async with acquire(PRODUCT) as conn:
             async with conn.transaction():
                 for f in audit.findings:
                     await conn.execute(
-                        """
-                        INSERT INTO ext_seo_auditor.findings
+                        f"""
+                        INSERT INTO {PRODUCT.ext_schema}.findings
                           (audit_id, page_id, category, severity, finding, recommendation)
                         VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6)
                         """,

@@ -1,13 +1,14 @@
 """
 products/seo-auditor — action-plan-compile skill.
 
-Phase 0 Slice 0c: aggregate every ext_seo_auditor.findings row for an audit
-into one rova-plan-routed LLM call that returns a prioritised 4-week action
-plan + executive summary. Persist actions to ext_seo_auditor.action_plans and
-the summary to ext_seo_auditor.action_plan_summaries.
+Phase 0 Slice 0c: aggregate every finding row for an audit into one
+rova-plan-routed LLM call that returns a prioritised 4-week action plan +
+executive summary. Persist actions to <ext_schema>.action_plans and the
+summary to <ext_schema>.action_plan_summaries.
 
-Reuses rova-agent's asyncpg pool (rova_agent.db) and LiteLLM gateway
-(rova_agent.llm.llm_chat). No new connection layer.
+Phase 1 Slice 1b: migrated off rova_agent.{db,llm} direct imports. DB and
+LLM access flow through system.{db,llm}; the schema is interpolated from
+PRODUCT.ext_schema via the `{schema}` placeholder.
 """
 
 from __future__ import annotations
@@ -19,8 +20,9 @@ from typing import Any, Literal
 import structlog
 from pydantic import BaseModel, Field, ValidationError
 
-from rova_agent.db import get_pool
-from rova_agent.llm import llm_chat
+from products.seo_auditor.product import PRODUCT
+from system.db import acquire, query
+from system.llm import llm_chat
 
 logger = structlog.get_logger(__name__)
 
@@ -163,7 +165,7 @@ def _filter_known_finding_ids(
 async def run(inputs: dict[str, Any]) -> dict[str, Any]:
     """
     Args:
-      inputs.audit_id:    ext_seo_auditor.audits.id (required)
+      inputs.audit_id:    <ext_schema>.audits.id (required)
       inputs.model_role:  LiteLLM role group (default 'rova-plan')
 
     Returns:
@@ -173,17 +175,16 @@ async def run(inputs: dict[str, Any]) -> dict[str, Any]:
     model_role = inputs.get("model_role", "rova-plan")
     run_id = str(uuid.uuid4())
 
-    pool = await get_pool()
-    async with pool.acquire() as conn:
-        rows = await conn.fetch(
-            """
-            SELECT id, category, severity, finding, recommendation
-              FROM ext_seo_auditor.findings
-             WHERE audit_id = $1::uuid
-             ORDER BY severity, category, created_at
-            """,
-            audit_id,
-        )
+    rows = await query(
+        PRODUCT,
+        """
+        SELECT id, category, severity, finding, recommendation
+          FROM {schema}.findings
+         WHERE audit_id = $1::uuid
+         ORDER BY severity, category, created_at
+        """,
+        audit_id,
+    )
 
     findings = [
         {
@@ -216,16 +217,15 @@ async def run(inputs: dict[str, Any]) -> dict[str, Any]:
 
     known_ids = {f["id"] for f in findings}
 
-    pool = await get_pool()
-    async with pool.acquire() as conn:
+    async with acquire(PRODUCT) as conn:
         async with conn.transaction():
             # Replace prior plan + summary so reruns are idempotent.
             await conn.execute(
-                "DELETE FROM ext_seo_auditor.action_plans WHERE audit_id = $1::uuid",
+                f"DELETE FROM {PRODUCT.ext_schema}.action_plans WHERE audit_id = $1::uuid",
                 audit_id,
             )
             await conn.execute(
-                "DELETE FROM ext_seo_auditor.action_plan_summaries WHERE audit_id = $1::uuid",
+                f"DELETE FROM {PRODUCT.ext_schema}.action_plan_summaries WHERE audit_id = $1::uuid",
                 audit_id,
             )
             for action in plan.actions:
@@ -235,8 +235,8 @@ async def run(inputs: dict[str, Any]) -> dict[str, Any]:
                 # Cast list[str] -> uuid[] via asyncpg by passing UUID objects.
                 related_uuids = [uuid.UUID(s) for s in related]
                 await conn.execute(
-                    """
-                    INSERT INTO ext_seo_auditor.action_plans
+                    f"""
+                    INSERT INTO {PRODUCT.ext_schema}.action_plans
                       (audit_id, priority, timeframe, action,
                        expected_impact, effort_estimate, related_finding_ids)
                     VALUES ($1::uuid, $2, $3, $4, $5, $6, $7)
@@ -250,8 +250,8 @@ async def run(inputs: dict[str, Any]) -> dict[str, Any]:
                     related_uuids,
                 )
             await conn.execute(
-                """
-                INSERT INTO ext_seo_auditor.action_plan_summaries (audit_id, summary)
+                f"""
+                INSERT INTO {PRODUCT.ext_schema}.action_plan_summaries (audit_id, summary)
                 VALUES ($1::uuid, $2)
                 """,
                 audit_id,

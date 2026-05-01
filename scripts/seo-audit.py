@@ -48,12 +48,13 @@ def _bootstrap_paths() -> None:
 
 _bootstrap_paths()
 
-from products.seo_auditor.skills.action_plan_compile.skill import (  # noqa: E402
-    run as action_plan_compile_run,
-)
-from products.seo_auditor.skills.on_page_audit.skill import run as on_page_audit_run  # noqa: E402
-from products.seo_auditor.skills.site_crawl.skill import run as site_crawl_run  # noqa: E402
-from rova_agent.db import close_pool, get_pool  # noqa: E402
+from products.seo_auditor.product import PRODUCT  # noqa: E402
+from system.db import acquire, close_pool  # noqa: E402
+from system.skills import load_skill  # noqa: E402
+
+site_crawl_run = load_skill(PRODUCT, "site-crawl")
+on_page_audit_run = load_skill(PRODUCT, "on-page-audit")
+action_plan_compile_run = load_skill(PRODUCT, "action-plan-compile")
 
 
 # ── Subcommand handlers ──────────────────────────────────────────────────────
@@ -75,12 +76,17 @@ async def _cmd_audit(args: argparse.Namespace) -> int:
     print(f"findings_count={result['findings_count']}")
 
     # Print a sample of three findings for quick eyeballing.
-    pool = await get_pool()
-    async with pool.acquire() as conn:
+    # TODO(phase-1-slice-1c): the severity ladder ('critical' > 'high' > 'medium' > 'low' > 'info')
+    # is duplicated here, in app/src/lib/audits-db.ts (SEVERITY_RANK), and implicitly
+    # in the on-page-audit skill's Pydantic Literal. Open question — does this ladder
+    # live in the engine (system/) as a generic primitive, or in the product (since
+    # finance/content-creator may have totally different severity vocabularies)?
+    # Defer until the second product (Content Creator) forces the call.
+    async with acquire(PRODUCT) as conn:
         sample = await conn.fetch(
-            """
+            f"""
             SELECT severity, category, finding, recommendation
-              FROM ext_seo_auditor.findings
+              FROM {PRODUCT.ext_schema}.findings
              WHERE audit_id = $1::uuid
              ORDER BY
                CASE severity

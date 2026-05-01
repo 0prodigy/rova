@@ -2,10 +2,11 @@
 products/seo-auditor — site-crawl skill.
 
 Phase 0 Slice 0b: BFS crawl bounded to the start URL's host. One row per page
-lands in ext_seo_auditor.pages, linked to a single ext_seo_auditor.audits row.
+lands in <ext_schema>.pages, linked to a single <ext_schema>.audits row.
 
-Reuses rova-agent's asyncpg pool (rova_agent.db) and Settings layer
-(rova_agent.settings). No new connection layer.
+Phase 1 Slice 1b: migrated off rova_agent.db direct imports. DB access flows
+through system.db helpers; the schema is interpolated from PRODUCT.ext_schema
+via the `{schema}` placeholder.
 """
 
 from __future__ import annotations
@@ -19,7 +20,8 @@ import structlog
 from bs4 import BeautifulSoup
 from crawl4ai import AsyncWebCrawler, BrowserConfig, CacheMode, CrawlerRunConfig
 
-from rova_agent.db import get_pool
+from products.seo_auditor.product import PRODUCT
+from system.db import acquire, fetchval
 
 logger = structlog.get_logger(__name__)
 
@@ -73,19 +75,17 @@ async def run(inputs: dict[str, Any]) -> dict[str, Any]:
     if max_pages > 200:
         max_pages = 200
 
-    pool = await get_pool()
-
     # Open audit row.
-    async with pool.acquire() as conn:
-        audit_id = await conn.fetchval(
-            """
-            INSERT INTO ext_seo_auditor.audits (start_url, max_pages, status)
-            VALUES ($1, $2, 'running')
-            RETURNING id
-            """,
-            start_url,
-            max_pages,
-        )
+    audit_id = await fetchval(
+        PRODUCT,
+        """
+        INSERT INTO {schema}.audits (start_url, max_pages, status)
+        VALUES ($1, $2, 'running')
+        RETURNING id
+        """,
+        start_url,
+        max_pages,
+    )
     logger.info("site_crawl.audit_opened", audit_id=str(audit_id), start_url=start_url)
 
     pages_crawled = 0
@@ -137,10 +137,10 @@ async def run(inputs: dict[str, Any]) -> dict[str, Any]:
                         or str(md_obj)
                     )
 
-                async with pool.acquire() as conn:
+                async with acquire(PRODUCT) as conn:
                     await conn.execute(
-                        """
-                        INSERT INTO ext_seo_auditor.pages
+                        f"""
+                        INSERT INTO {PRODUCT.ext_schema}.pages
                           (audit_id, url, status_code, title, meta_description,
                            h1, word_count, markdown)
                         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -181,10 +181,10 @@ async def run(inputs: dict[str, Any]) -> dict[str, Any]:
                     seen.add(norm)
                     queue.append(norm)
 
-        async with pool.acquire() as conn:
+        async with acquire(PRODUCT) as conn:
             await conn.execute(
-                """
-                UPDATE ext_seo_auditor.audits
+                f"""
+                UPDATE {PRODUCT.ext_schema}.audits
                    SET status = 'done', completed_at = now()
                  WHERE id = $1
                 """,
@@ -193,10 +193,10 @@ async def run(inputs: dict[str, Any]) -> dict[str, Any]:
     except Exception as exc:  # noqa: BLE001
         error = str(exc)
         logger.exception("site_crawl.failed", audit_id=str(audit_id))
-        async with pool.acquire() as conn:
+        async with acquire(PRODUCT) as conn:
             await conn.execute(
-                """
-                UPDATE ext_seo_auditor.audits
+                f"""
+                UPDATE {PRODUCT.ext_schema}.audits
                    SET status = 'failed', completed_at = now(), error = $2
                  WHERE id = $1
                 """,
