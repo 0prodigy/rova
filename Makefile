@@ -13,7 +13,7 @@ RED    := \033[31m
 BOLD   := \033[1m
 RESET  := \033[0m
 
-.PHONY: help up down restart ps logs logs-agent logs-web migrate test lint health clean nuke
+.PHONY: help up down restart ps logs logs-agent logs-web migrate test lint health clean nuke kill-host
 
 help: ## show targets
 	@printf "\n$(BOLD)$(CYAN)Rova — dev commands$(RESET)\n\n"
@@ -81,6 +81,22 @@ clean: ## docker compose down + remove dangling containers (preserves volumes)
 	-docker compose down --remove-orphans
 	-docker container prune -f
 	@printf "$(GREEN)✓ cleaned$(RESET)\n"
+
+kill-host: ## kill stray HOST processes on dev ports (3000-3002, 4000, 8000, 8288)
+	@for p in 3000 3001 3002 4000 8000 8288; do \
+	  pids=$$(lsof -ti:$$p 2>/dev/null); \
+	  if [ -n "$$pids" ]; then \
+	    printf "  $(YELLOW)kill$(RESET) :$$p $$pids\n"; \
+	    kill $$pids 2>/dev/null || true; \
+	    sleep 1; \
+	    pids2=$$(lsof -ti:$$p 2>/dev/null); \
+	    if [ -n "$$pids2" ]; then \
+	      printf "  $(RED)force$(RESET) :$$p $$pids2\n"; \
+	      kill -9 $$pids2 2>/dev/null || true; \
+	    fi; \
+	  fi; \
+	done
+	@printf "$(GREEN)✓ host ports cleared$(RESET)\n"
 
 nuke: ## DESTRUCTIVE — clean + remove docker volumes (requires typing 'nuke')
 	@printf "$(RED)$(BOLD)This will WIPE all docker volumes (Postgres, Redis, Langfuse, etc).$(RESET)\n"
