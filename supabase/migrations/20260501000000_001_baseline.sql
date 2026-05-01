@@ -306,7 +306,7 @@ CREATE TABLE IF NOT EXISTS public.agent_runs (
   goal_metric       jsonb NOT NULL DEFAULT '{}',
   prereq_spec       jsonb NOT NULL DEFAULT '{}',
   -- ── Generic engine v2 columns (migration 026) ───────────────────────────
-  product_surface   text CHECK (product_surface IN ('career', 'social', 'generic')),
+  product_surface   text,  -- pre-pivot CHECK ({career,social,generic}) dropped Slice 1c; product slugs are open-ended per pivot
   plan              jsonb NOT NULL DEFAULT '{}',
   thread_id         text,
   -- ── Frozen intake payload (migration 032) ───────────────────────────────

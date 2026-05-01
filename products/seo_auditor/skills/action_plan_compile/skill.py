@@ -22,7 +22,10 @@ from pydantic import BaseModel, Field, ValidationError
 
 from products.seo_auditor.product import PRODUCT
 from system.db import acquire, query
+from system.judge import JudgeRubric, judge
 from system.llm import llm_chat
+from system.memory import MemoryKind, record_learning, record_observation
+from system.run import close_run, open_run
 
 logger = structlog.get_logger(__name__)
 
@@ -163,18 +166,42 @@ def _filter_known_finding_ids(
 
 # ── Skill entrypoint ─────────────────────────────────────────────────────────
 
+_DEFAULT_DEV_USER = "00000000-0000-0000-0000-000000000001"
+
+
 async def run(inputs: dict[str, Any]) -> dict[str, Any]:
     """
     Args:
-      inputs.audit_id:    <ext_schema>.audits.id (required)
-      inputs.model_role:  LiteLLM role group (default 'rova-plan')
+      inputs.audit_id:      <ext_schema>.audits.id (required)
+      inputs.model_role:    LiteLLM role group (default 'rova-plan')
+      inputs.agent_run_id:  optional public.agent_runs.id; if not supplied
+                            we open one + close at the end (Slice 1c
+                            backport — proves the engine memory + judge
+                            facades work for SEO Auditor too).
+      inputs.user_id:       optional; default dev user.
 
     Returns:
-      {"audit_id": str, "actions_count": int, "summary": str}
+      {"audit_id": str, "actions_count": int, "summary": str,
+       "observation_id": str | None, "learning_id": str | None,
+       "judge_score": int | None}
     """
     audit_id = inputs["audit_id"]
     model_role = inputs.get("model_role", "rova-plan")
     run_id = str(uuid.uuid4())
+    user_id = inputs.get("user_id") or _DEFAULT_DEV_USER
+    agent_run_id = inputs.get("agent_run_id")
+    opened_agent_run = False
+    if not agent_run_id:
+        try:
+            agent_run_id = await open_run(
+                product=PRODUCT,
+                user_id=user_id,
+                goal=f"SEO audit finalize for {audit_id}",
+            )
+            opened_agent_run = True
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("action_plan.open_agent_run_failed", error=str(exc))
+            agent_run_id = None
 
     rows = await query(
         PRODUCT,
@@ -259,14 +286,84 @@ async def run(inputs: dict[str, Any]) -> dict[str, Any]:
                 plan.summary,
             )
 
+    # ── Engine backport: ONE observation + ONE learning + ONE judge sample.
+    observation_id: str | None = None
+    learning_id: str | None = None
+    judge_score: int | None = None
+    if agent_run_id:
+        observation_id = await record_observation(
+            product=PRODUCT,
+            run_id=agent_run_id,
+            user_id=user_id,
+            node_id="action_plan_compile.finalize",
+            thought=f"Audit {audit_id[:8]} compiled into {len(plan.actions)} actions",
+            action={"audit_id": audit_id, "actions_count": len(plan.actions)},
+            outcome={"summary_head": plan.summary[:120]},
+            tick=len(plan.actions),
+        )
+        try:
+            fragment_uuid = await record_learning(
+                product=PRODUCT,
+                user_id=user_id,
+                content=plan.summary,
+                kind=MemoryKind.lesson,
+                source_run_id=agent_run_id,
+                extra_meta={"audit_id": audit_id, "actions_count": len(plan.actions)},
+            )
+            learning_id = str(fragment_uuid)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("action_plan.record_learning_failed", error=str(exc))
+
+    # Judge sample: pick the highest-priority action's first related finding.
+    if findings:
+        sample = findings[0]
+        candidate = (
+            f"Finding: {sample['finding']}\n"
+            f"Severity: {sample['severity']}\n"
+            f"Recommendation: {sample['recommendation']}"
+        )
+        try:
+            jr = await judge(
+                product=PRODUCT,
+                rubric=JudgeRubric(
+                    criteria=[
+                        "Finding is concrete and refers to a specific page-level issue",
+                        "Severity matches the actual impact on SEO",
+                        "Recommendation is specific to this page, not generic SEO advice",
+                    ],
+                    max_score=10,
+                ),
+                candidate=candidate,
+                run_id=run_id,
+                user_id=user_id,
+            )
+            if jr.score >= 0:
+                judge_score = jr.score
+                logger.info(
+                    "action_plan.judge_sample",
+                    audit_id=audit_id,
+                    score=jr.score,
+                )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("action_plan.judge_failed", error=str(exc))
+
+    if opened_agent_run and agent_run_id:
+        await close_run(agent_run_id, status="done")
+
     logger.info(
         "action_plan_compile.complete",
         audit_id=audit_id,
         run_id=run_id,
         actions_count=len(plan.actions),
+        observation_id=observation_id,
+        learning_id=learning_id,
+        judge_score=judge_score,
     )
     return {
         "audit_id": audit_id,
         "actions_count": len(plan.actions),
         "summary": plan.summary,
+        "observation_id": observation_id,
+        "learning_id": learning_id,
+        "judge_score": judge_score,
     }

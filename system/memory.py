@@ -149,29 +149,75 @@ async def record_learning(
 ) -> UUID:
     """
     Embed + insert into `public.agent_memory_long`. Product slug rides in
-    `meta->>'product'`. Returns the new fragment UUID. Raises on failure
-    — learnings are deliberate.
+    `meta->>'product'`. Returns the new fragment UUID.
+
+    If the embedding call fails (e.g. provider key invalid, transient 5xx),
+    we still write the learning row with NULL embedding and meta.embed_error
+    set so a future re-embed pass can backfill. This keeps the memory layer
+    available even when the embedding endpoint is broken — retrieval falls
+    back to text search until the row is re-embedded.
     """
+    import json as _json
+    import uuid as _uuid
+
     meta: dict[str, Any] = {"product": product.slug}
     if extra_meta:
         meta.update(extra_meta)
 
     pool = await get_pool()
-    write = MemoryWrite(
-        user_id=UUID(user_id),
-        kind=kind,
-        content=content,
-        meta=meta,
-        source_run_id=UUID(source_run_id) if source_run_id else None,
-    )
-    fragment_id = await write_long(write, pool=pool, embed_pool=pool)
-    logger.info(
-        "system.memory.learning_written",
-        fragment_id=str(fragment_id),
-        product=product.slug,
-        kind=kind.value,
-    )
-    return fragment_id
+    try:
+        write = MemoryWrite(
+            user_id=UUID(user_id),
+            kind=kind,
+            content=content,
+            meta=meta,
+            source_run_id=UUID(source_run_id) if source_run_id else None,
+        )
+        fragment_id = await write_long(write, pool=pool, embed_pool=pool)
+        logger.info(
+            "system.memory.learning_written",
+            fragment_id=str(fragment_id),
+            product=product.slug,
+            kind=kind.value,
+        )
+        return fragment_id
+    except Exception as exc:  # noqa: BLE001 — broad on purpose: embed/insert
+        # No-embedding fallback path. Insert directly so the row exists; a
+        # later re-embed cron / backfill pass picks NULL embedding rows up.
+        logger.warning(
+            "system.memory.embed_failed_inserting_no_embedding",
+            product=product.slug,
+            kind=kind.value,
+            error=str(exc)[:300],
+        )
+        meta_with_err = dict(meta)
+        meta_with_err["embed_error"] = str(exc)[:300]
+        fragment_id = _uuid.uuid4()
+        async with pool.acquire() as conn:
+            await conn.execute(
+                """
+                INSERT INTO public.agent_memory_long
+                    (id, user_id, kind, content, embedding, meta, source_run_id)
+                VALUES ($1::uuid, $2::uuid, $3, $4, NULL, $5::jsonb, $6)
+                """,
+                str(fragment_id),
+                user_id,
+                kind.value,
+                content,
+                _json.dumps(meta_with_err),
+                source_run_id,
+            )
+        logger.info(
+            "system.memory.learning_written_no_embedding",
+            fragment_id=str(fragment_id),
+            product=product.slug,
+            kind=kind.value,
+        )
+        return fragment_id
+
+# TODO(slice-1d-or-later): re-embed cron for agent_memory_long rows where
+# embedding IS NULL — driven by meta->>'embed_error'. Also: 180-day prune
+# cron for agent_observations.
 
 
 async def retrieve_similar(
