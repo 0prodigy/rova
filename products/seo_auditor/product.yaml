@@ -1,0 +1,13 @@
+name: SEO Auditor
+slug: seo-auditor
+version: 0.1.0
+description: >
+  Crawl + audit a website end-to-end. Phase 0 PoC #1 of the Rova product factory.
+  Slice 0b ships only the site-crawl skill — page-level metadata + markdown
+  capture into ext_seo_auditor.pages. Subsequent slices add on-page-audit and
+  action-plan-compile.
+python_import_root: products.seo_auditor
+skills:
+  - site-crawl
+dependencies: []
+migrations_applied: true

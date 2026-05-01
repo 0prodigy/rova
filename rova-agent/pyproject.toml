@@ -58,6 +58,8 @@ dependencies = [
     "duckduckgo-search>=8.0", # DDG legacy wrapper (transitively used)
     "playwright>=1.50",       # Playwright browser automation (B3 browse tools)
     "beautifulsoup4>=4.12",   # HTML parsing (used by Playwright text extractors)
+    # Phase 0 PoC #1 (SEO Auditor) — Apache-2.0 web crawler.
+    "crawl4ai>=0.6,<0.8",
     # T-CODER-01: resume_parse tool — local PDF/DOCX text extraction
     "pypdf>=4.0,<5",
     "python-docx>=1.1,<2",
