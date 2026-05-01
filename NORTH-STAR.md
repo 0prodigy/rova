@@ -74,15 +74,15 @@ Phases run in dependency order. No dates. Update each subsection after every shi
 
 ### Phase 1 — Engine extraction + PoC #2 Content Creator
 
-- **Status:** not started
+- **Status:** in progress (Slice 1b shipped)
 - **Entry criteria:** Phase 0 exit criteria all checked.
 - **Exit criteria:**
-  - [ ] PoC #1 refactored into `system/` (engine) + `products/seo-auditor/`.
-  - [ ] `products/<slug>/` layout proves itself (SKILL.md frontmatter, typed helpers, ext schema lifecycle).
+  - [x] PoC #1 refactored into `system/` (engine) + `products/seo-auditor/`.
+  - [x] `products/<slug>/` layout proves itself (SKILL.md frontmatter, typed helpers, ext schema lifecycle).
   - [ ] PoC #2 (Content Creator) half-built; gaps in the engine surfaced and patched.
   - [ ] Shared memory `agent_observations` + pgvector retrieval live and exercised by both products.
   - [ ] LLM-judge benchmarking harness wired.
-- **Last update:** 2026-05-01 — not started.
+- **Last update:** 2026-05-02 — Slice 1b — `system/` namespace extracted (`db`, `llm`, `skills`, `product`, `types`); seo-auditor product migrated to use it via `Product(slug="seo-auditor", ext_schema="ext_seo_auditor")`. Zero `rova_agent.db|llm` imports left in `products/`; zero hand-coded `"ext_seo_auditor"` SQL literals in skill `.py` files. Compose follow-up routes LiteLLM at `${SUPABASE_DATABASE_URL}?schema=litellm` so spend-tracking paths have a connection (fixes pre-existing 400 "No connected db" on on-page-audit). Verified end-to-end against cloud Supabase: 3-page crawl → 19 findings → 8-action plan, /audits/[id] renders.
 
 ### Phase 2 — Frontend
 
