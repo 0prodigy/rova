@@ -1,0 +1,27 @@
+name: CareerOps
+slug: career-ops
+version: 0.1.0
+description: >
+  CareerOps — Phase 1 PoC #2 of the Rova product factory. Resume parsing
+  (PDF → structured), job sourcing (pluggable; url_paste + greenhouse
+  functional, naukri/ashby/lever skeletons), match scoring per
+  goal+resume, resume tailoring per match, ATS scoring of the tailored
+  resume. Single-tenant, hosted_paid.
+python_import_root: products.career_ops
+pricing_mode: hosted_paid
+skills:
+  - resume-parse
+  - find-jobs
+  - score-match
+  - tailor-resume
+  - ats-score
+plugin_kinds:
+  - sources
+sources:
+  - url_paste
+  - greenhouse
+  - naukri      # skeleton
+  - ashby       # skeleton
+  - lever       # skeleton
+dependencies: []
+migrations_applied: false
