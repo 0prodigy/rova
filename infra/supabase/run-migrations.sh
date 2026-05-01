@@ -3,11 +3,11 @@
 # run-migrations.sh — Apply Rova Supabase migrations in order
 #
 # Usage:
-#   DATABASE_URL="postgresql://..." ./run-migrations.sh [--dry-run] [--from 005]
+#   SUPABASE_DATABASE_URL="postgresql://..." ./run-migrations.sh [--dry-run] [--from 005]
 #
 # Environment:
-#   DATABASE_URL  — required unless SUPABASE_DB_URL is set
-#   SUPABASE_DB_URL — alternative to DATABASE_URL
+#   SUPABASE_DATABASE_URL  — required unless SUPABASE_DB_URL is set
+#   SUPABASE_DB_URL — alternative to SUPABASE_DATABASE_URL
 #   DRY_RUN       — set to '1' to print SQL without executing
 #
 # Requires: psql (PostgreSQL client)
@@ -18,9 +18,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MIGRATIONS_DIR="${SCRIPT_DIR}/migrations"
 
 # ── Resolve DB URL ────────────────────────────────────────────────────────────
-DB_URL="${DATABASE_URL:-${SUPABASE_DB_URL:-}}"
+DB_URL="${SUPABASE_DATABASE_URL:-${SUPABASE_DB_URL:-}}"
 if [[ -z "${DB_URL}" ]]; then
-  echo "ERROR: DATABASE_URL or SUPABASE_DB_URL must be set." >&2
+  echo "ERROR: SUPABASE_DATABASE_URL or SUPABASE_DB_URL must be set." >&2
   exit 1
 fi
 

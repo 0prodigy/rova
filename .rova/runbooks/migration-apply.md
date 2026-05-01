@@ -23,8 +23,8 @@ The canonical Supabase-tracked migrations under `supabase/migrations/` still flo
 
 ## Known failure modes & fixes
 
-- **Settings layer rejects DATABASE_URL on port 6543.** `rova-agent/src/rova_agent/settings.py` `must_not_be_transaction_pooler` raises if the URL ends in `:6543` (transaction pooler breaks asyncpg + LangGraph checkpointer). Use a direct connection URL — for local that's `postgresql://postgres:postgres@localhost:54322/postgres`.
-- **Worktree has no `.env` of its own.** Git worktrees do not inherit untracked files. Create a worktree-local `.env` with at least `DATABASE_URL` before running anything. Do **not** copy `.env.local` from a sibling — that file may point at a cloud transaction pooler and fail the validator.
+- **Settings layer rejects SUPABASE_DATABASE_URL on port 6543.** `rova-agent/src/rova_agent/settings.py` `must_not_be_transaction_pooler` raises if the URL ends in `:6543` (transaction pooler breaks asyncpg + LangGraph checkpointer). Use a direct connection URL — for local that's `postgresql://postgres:postgres@localhost:54322/postgres`; for cloud use the session pooler on `:5432`.
+- **Worktree has no `.env` of its own.** Git worktrees do not inherit untracked files. Create a worktree-local `.env` with at least `SUPABASE_DATABASE_URL` before running anything. Do **not** copy `.env.local` from a sibling — that file may point at a cloud transaction pooler and fail the validator.
 - **`gen_random_uuid()` "function does not exist".** On PG 13+ the function ships in core; on older PG you need `CREATE EXTENSION pgcrypto`. The local Supabase Postgres (PG 17) already has `pgcrypto` enabled — verify with `SELECT extname FROM pg_extension;` if in doubt.
 
 ## Last updated

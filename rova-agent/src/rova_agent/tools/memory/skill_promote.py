@@ -8,7 +8,7 @@ DB access: uses the service-role asyncpg connection because cross_user_skills
 has RLS "write only by service role". The regular user pool would be rejected.
 
 Service-role connection is created from SUPABASE_SERVICE_ROLE_KEY and the
-direct DATABASE_URL (same host, service-role auth bypasses RLS).
+direct SUPABASE_DATABASE_URL (same host, service-role auth bypasses RLS).
 
 Returns JSON {cross_user_skill_id}.
 """
@@ -194,7 +194,7 @@ async def _get_service_role_connection():
     bypasses RLS by connecting with the Postgres service-role user.
 
     In Supabase: the service role maps to the `service_role` Postgres user.
-    We use the same DATABASE_URL host but pass the service role key as password.
+    We use the same SUPABASE_DATABASE_URL host but pass the service role key as password.
     Supabase session-level auth: SET role = service_role via SET LOCAL.
     """
     import asyncpg
@@ -202,11 +202,11 @@ async def _get_service_role_connection():
 
     settings = get_settings()
 
-    # For Supabase: use the direct DATABASE_URL but set the Postgres role.
+    # For Supabase: use the direct SUPABASE_DATABASE_URL but set the Postgres role.
     # The simplest approach: connect normally, then SET LOCAL ROLE = service_role.
     # Supabase grants this role to the postgres superuser connection.
     conn = await asyncpg.connect(
-        dsn=settings.DATABASE_URL,
+        dsn=settings.SUPABASE_DATABASE_URL,
         command_timeout=30,
     )
 

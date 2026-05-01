@@ -217,7 +217,7 @@ async def run_smoke_goal(
     settings = get_settings()
 
     async with await AsyncPostgresSaver.from_conn_string(
-        settings.DATABASE_URL,
+        settings.SUPABASE_DATABASE_URL,
     ) as checkpointer:
         # Ensure checkpointer tables exist (idempotent)
         await checkpointer.setup()

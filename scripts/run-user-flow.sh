@@ -10,7 +10,7 @@
 #   1. Starts Supabase-local stack (ports 54321–54324).
 #   2. Applies all migrations via `supabase db reset --no-seed`.
 #   3. Seeds the smoke-goal test user against Supabase-local (port 54322).
-#   4. Exports DATABASE_URL / SUPABASE_URL / keys from `supabase status`.
+#   4. Exports SUPABASE_DATABASE_URL / SUPABASE_URL / keys from `supabase status`.
 #   5. Brings up the core docker-compose stack (Langfuse, LiteLLM, rova-agent, etc.).
 #   6. Polls each service health endpoint until ready (timeout per service).
 #   7. Submits a smoke goal (POST /goal) and waits for run completion.
@@ -98,11 +98,11 @@ PGDATABASE="${SUPABASE_PGDATABASE}" \
 # ── 5. Export Supabase-local connection env vars ──────────────────────────────
 log "Step 5: Exporting Supabase-local env vars from \`supabase status\` ..."
 SUPABASE_STATUS_JSON="$(supabase status --output json)"
-export DATABASE_URL="postgresql://postgres:postgres@host.docker.internal:54322/postgres"
+export SUPABASE_DATABASE_URL="postgresql://postgres:postgres@host.docker.internal:54322/postgres"
 export SUPABASE_URL="http://host.docker.internal:54321"
 export SUPABASE_ANON_KEY="$(echo "${SUPABASE_STATUS_JSON}" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('API',{}).get('anon_key','') or d.get('ANON_KEY','') or d.get('anon_key',''))")"
 export SUPABASE_SERVICE_ROLE_KEY="$(echo "${SUPABASE_STATUS_JSON}" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('API',{}).get('service_role_key','') or d.get('SERVICE_ROLE_KEY','') or d.get('service_role_key',''))")"
-ok "DATABASE_URL=${DATABASE_URL}"
+ok "SUPABASE_DATABASE_URL=${SUPABASE_DATABASE_URL}"
 ok "SUPABASE_URL=${SUPABASE_URL}"
 
 # ── 6. Bring up core docker-compose stack ────────────────────────────────────

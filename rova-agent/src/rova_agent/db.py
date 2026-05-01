@@ -1,6 +1,6 @@
 """
 Async Postgres connection pool for rova-agent.
-T-P0: updated to use DATABASE_URL (ADR-020 — direct postgres, not transaction pooler).
+T-P0: updated to use SUPABASE_DATABASE_URL (ADR-020 — direct postgres, not transaction pooler).
 
 Usage:
     pool = await get_pool()
@@ -28,7 +28,7 @@ async def create_pool() -> asyncpg.Pool:
     settings = get_settings()
 
     pool = await asyncpg.create_pool(
-        dsn=settings.DATABASE_URL,
+        dsn=settings.SUPABASE_DATABASE_URL,
         min_size=2,
         max_size=10,
         command_timeout=30,

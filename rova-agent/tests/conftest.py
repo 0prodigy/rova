@@ -11,7 +11,7 @@ import pytest
 # ── Minimal env vars required by Settings before any import ──────────────
 
 TEST_ENV = {
-    "DATABASE_URL": "postgresql://postgres:test@localhost:5432/rova_test",
+    "SUPABASE_DATABASE_URL": "postgresql://postgres:test@localhost:5432/rova_test",
     "SUPABASE_URL": "http://localhost:54321",
     "SUPABASE_SERVICE_ROLE_KEY": "test-service-role-key",
     "LITELLM_BASE_URL": "http://localhost:4000",

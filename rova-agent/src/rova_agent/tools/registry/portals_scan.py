@@ -71,11 +71,11 @@ class PortalsScanArgs(BaseModel):
 
 
 async def _load_companies(archetype: str | None) -> list[dict[str, Any]]:
-    dsn = os.environ.get("DATABASE_URL")
+    dsn = os.environ.get("SUPABASE_DATABASE_URL")
     if not dsn:
         # Without a DB the tool is a no-op rather than a hard error — surfaces
         # in the run's observation so the agent can recover.
-        logger.warning("portals_scan.no_database_url")
+        logger.warning("portals_scan.no_supabase_database_url")
         return []
     conn = await asyncpg.connect(dsn)
     try:

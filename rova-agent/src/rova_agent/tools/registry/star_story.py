@@ -61,9 +61,9 @@ class StarStoryArgs(BaseModel):
 async def _persist_stories(
     user_id: str, run_id: str | None, stories: list[dict[str, Any]]
 ) -> dict[str, Any]:
-    dsn = os.environ.get("DATABASE_URL")
+    dsn = os.environ.get("SUPABASE_DATABASE_URL")
     if not dsn:
-        return {"ok": False, "error": "no_database_url"}
+        return {"ok": False, "error": "no_supabase_database_url"}
 
     inserted = 0
     conn = await asyncpg.connect(dsn)

@@ -9,7 +9,7 @@
 #
 # Requires:
 #   - OPENAI_API_KEY (or OPENAI_BASE_URL + OPENAI_API_KEY for LiteLLM routing)
-#   - DATABASE_URL pointing to a live Postgres with migrations 007, 026, 029, 030 applied
+#   - SUPABASE_DATABASE_URL pointing to a live Postgres with migrations 007, 026, 029, 030 applied
 #   - A test user row in public.profiles (seed with scripts/seed-test-user.sh)
 #
 # Skip a step by setting SKIP_<STEP>=1:
@@ -49,8 +49,8 @@ if [[ -z "${OPENAI_API_KEY:-}" ]]; then
 fi
 ok "OPENAI_API_KEY is set"
 
-if [[ -z "${DATABASE_URL:-}" ]]; then
-    log "DATABASE_URL not set — DB steps will be skipped"
+if [[ -z "${SUPABASE_DATABASE_URL:-}" ]]; then
+    log "SUPABASE_DATABASE_URL not set — DB steps will be skipped"
     SKIP_DB=1
 fi
 
@@ -79,7 +79,7 @@ ok "${TOOL_CHECK}"
 log "Step 2: memory_write — write a test memory ..."
 
 if [[ -n "${SKIP_DB}" ]]; then
-    skip "SKIP_DB=1 — skipping memory_write (no DATABASE_URL)"
+    skip "SKIP_DB=1 — skipping memory_write (no SUPABASE_DATABASE_URL)"
 else
     WRITE_RESULT=$(cd "${AGENT_DIR}" && uv run python3 -c "
 import sys, json, asyncio, os
@@ -126,7 +126,7 @@ fi
 log "Step 3: memory_search — search for recently written memory ..."
 
 if [[ -n "${SKIP_DB}" ]]; then
-    skip "SKIP_DB=1 — skipping memory_search (no DATABASE_URL)"
+    skip "SKIP_DB=1 — skipping memory_search (no SUPABASE_DATABASE_URL)"
 else
     SEARCH_RESULT=$(cd "${AGENT_DIR}" && uv run python3 -c "
 import sys, json, asyncio, os
@@ -172,7 +172,7 @@ fi
 log "Step 4: skill_recall — search skill_library + cross_user_skills ..."
 
 if [[ -n "${SKIP_DB}" ]]; then
-    skip "SKIP_DB=1 — skipping skill_recall (no DATABASE_URL)"
+    skip "SKIP_DB=1 — skipping skill_recall (no SUPABASE_DATABASE_URL)"
 else
     RECALL_RESULT=$(cd "${AGENT_DIR}" && uv run python3 -c "
 import sys, json, asyncio, os

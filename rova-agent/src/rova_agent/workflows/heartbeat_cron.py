@@ -116,7 +116,7 @@ async def _heartbeat_run(*, run_id: str) -> str:
 
     settings = get_settings()
     async with AsyncPostgresSaver.from_conn_string(
-        settings.DATABASE_URL,
+        settings.SUPABASE_DATABASE_URL,
     ) as checkpointer:
         graph = build_real_graph(checkpointer=checkpointer)
         config = {"configurable": {"thread_id": run_id}}

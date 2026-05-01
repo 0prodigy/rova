@@ -114,7 +114,7 @@ async def _drive_real_graph(
         }
 
     async with AsyncPostgresSaver.from_conn_string(
-        settings.DATABASE_URL,
+        settings.SUPABASE_DATABASE_URL,
     ) as checkpointer:
         await checkpointer.setup()
         graph = build_real_graph(checkpointer=checkpointer)
@@ -136,7 +136,7 @@ async def _resume_after_card(*, run_id: str, action: str) -> dict:
 
     settings = get_settings()
     async with AsyncPostgresSaver.from_conn_string(
-        settings.DATABASE_URL,
+        settings.SUPABASE_DATABASE_URL,
     ) as checkpointer:
         graph = build_real_graph(checkpointer=checkpointer)
         config = {"configurable": {"thread_id": run_id}}

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scripts/seed-test-user.sh — Deterministic SQL seed for the smoke-goal test user.
 # Idempotent: safe to re-run; uses ON CONFLICT DO NOTHING.
-# Requires: DATABASE_URL or POSTGRES_* env vars pointing to a running Postgres.
+# Requires: SUPABASE_DATABASE_URL or POSTGRES_* env vars pointing to a running Postgres.
 #
 # Defaults to the Supabase-local Postgres on port 54322.
 # Run `supabase start` + `supabase db reset --no-seed` before running this.

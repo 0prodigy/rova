@@ -16,7 +16,7 @@
 #   NEXT_PUBLIC_SUPABASE_URL
 #   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 #   SUPABASE_SERVICE_ROLE_KEY
-#   DATABASE_URL  (Supabase pooler connection string)
+#   SUPABASE_DATABASE_URL  (Supabase session-pooler connection string, port 5432)
 #
 # NOTE: This file shares the same service ports as docker-compose.yml.
 # The two files cannot run simultaneously on the same machine.
@@ -335,9 +335,9 @@ services:
       start_period: 10s
 
   # ── Rova Agent (FastAPI + LangGraph) ──────────────────────────────────────
-  # Uses hosted Supabase as app DB. DATABASE_URL must be set in .env.local
-  # as the Supabase pooler connection string:
-  #   postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres
+  # Uses hosted Supabase as app DB. SUPABASE_DATABASE_URL must be set in .env.local
+  # as the Supabase session-pooler connection string (port 5432, NOT 6543):
+  #   postgresql://postgres.<ref>:<password>@aws-1-<region>.pooler.supabase.com:5432/postgres
   rova-agent:
     build:
       context: ./rova-agent
@@ -351,8 +351,8 @@ services:
         required: false
     environment:
       ROVA_ENV: ${ROVA_ENV:-hosted}
-      # Hosted Supabase: DATABASE_URL must be set in .env.local as pooler URL.
-      DATABASE_URL: ${DATABASE_URL}
+      # Hosted Supabase: SUPABASE_DATABASE_URL must be set in .env.local as pooler URL (port 5432).
+      SUPABASE_DATABASE_URL: ${SUPABASE_DATABASE_URL}
       SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
       SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
       SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}

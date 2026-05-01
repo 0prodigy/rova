@@ -84,7 +84,7 @@ async def main() -> int:
     # Force dev-mode local DB + valid 64-hex inngest key, regardless of what
     # .env.local contained (which usually points at the hosted Supabase pooler
     # which the agent settings validator rejects for asyncpg prepared statements).
-    os.environ["DATABASE_URL"] = (
+    os.environ["SUPABASE_DATABASE_URL"] = (
         "postgresql://postgres:postgres@localhost:54322/postgres"
     )
     os.environ["INNGEST_SIGNING_KEY"] = "0" * 64

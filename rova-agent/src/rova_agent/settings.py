@@ -21,11 +21,11 @@ class Settings(BaseSettings):
     )
 
     # ── Postgres (direct connection for asyncpg + LangGraph checkpointer) ──
-    # In docker-compose: DATABASE_URL is set from postgres service.
+    # In docker-compose: SUPABASE_DATABASE_URL is set from postgres service.
     # In Supabase cloud: use session-pooler (port 5432), NOT transaction pooler (6543).
-    DATABASE_URL: str = Field(
+    SUPABASE_DATABASE_URL: str = Field(
         default="postgresql://postgres:postgres@localhost:5432/rova",
-        description="Direct postgres:// connection string (not transaction-pooler port 6543)",
+        description="Direct postgres:// connection string to Supabase Postgres (not transaction-pooler port 6543)",
     )
 
     # ── Supabase REST (for control-plane queries via supabase-py) ─────────
@@ -141,14 +141,14 @@ class Settings(BaseSettings):
         description="Directory for dry-run email JSON records.",
     )
 
-    @field_validator("DATABASE_URL")
+    @field_validator("SUPABASE_DATABASE_URL")
     @classmethod
     def must_not_be_transaction_pooler(cls, v: str) -> str:
         if not (v.startswith("postgres://") or v.startswith("postgresql://")):
-            raise ValueError("DATABASE_URL must start with postgres:// or postgresql://")
+            raise ValueError("SUPABASE_DATABASE_URL must start with postgres:// or postgresql://")
         if ":6543" in v:
             raise ValueError(
-                "DATABASE_URL points at the transaction-mode pooler (port 6543). "
+                "SUPABASE_DATABASE_URL points at the transaction-mode pooler (port 6543). "
                 "Use the direct URL or the session-mode pooler (port 5432). "
                 "Transaction pooler breaks asyncpg prepared statements + LangGraph checkpointer."
             )

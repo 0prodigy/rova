@@ -62,11 +62,11 @@ COMMENT ON COLUMN goals.target_timeframe IS
 
 ```bash
 # Apply all migrations (005–015) against a local Supabase dev stack:
-export DATABASE_URL="postgresql://postgres:postgres@localhost:54322/postgres"
+export SUPABASE_DATABASE_URL="postgresql://postgres:postgres@localhost:54322/postgres"
 ./infra/supabase/run-migrations.sh --from=005
 
 # Or apply everything from scratch (requires schema.sql first):
-psql "$DATABASE_URL" -f app/src/lib/schema.sql
+psql "$SUPABASE_DATABASE_URL" -f app/src/lib/schema.sql
 ./infra/supabase/run-migrations.sh
 ```
 

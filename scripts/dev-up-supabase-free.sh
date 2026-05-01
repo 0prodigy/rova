@@ -10,11 +10,12 @@
 #       NEXT_PUBLIC_SUPABASE_URL
 #       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 #       SUPABASE_SERVICE_ROLE_KEY
-#       DATABASE_URL   (Supabase pooler connection string -- see note below)
+#       SUPABASE_DATABASE_URL   (Supabase session-pooler connection string -- see note below)
 #
-# DATABASE_URL format (Supabase Transaction Pooler):
-#   postgresql://postgres.<project-ref>:<db-password>@aws-0-<region>.pooler.supabase.com:6543/postgres
-#   Find it in: Supabase dashboard -> Settings -> Database -> Connection string -> Transaction pooler
+# SUPABASE_DATABASE_URL format (Supabase Session Pooler -- port 5432, NOT 6543):
+#   postgresql://postgres.<project-ref>:<db-password>@aws-1-<region>.pooler.supabase.com:5432/postgres
+#   Find it in: Supabase dashboard -> Settings -> Database -> Connection string -> Session pooler
+#   The transaction pooler (:6543) breaks asyncpg + LangGraph checkpointer.
 #
 # This file is governed by ADR-032. Do not add local Supabase containers here.
 # ----------------------------------------------------------------------------
@@ -60,10 +61,10 @@ check_var "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY" \
 check_var "SUPABASE_SERVICE_ROLE_KEY" \
   "Your Supabase service role key. Find it in: Supabase dashboard -> Settings -> API."
 
-check_var "DATABASE_URL" \
-  "Supabase Transaction Pooler connection string.
-  Format: postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres
-  Find it in: Supabase dashboard -> Settings -> Database -> Connection string -> Transaction pooler"
+check_var "SUPABASE_DATABASE_URL" \
+  "Supabase Session Pooler connection string (port 5432, NOT 6543).
+  Format: postgresql://postgres.<ref>:<password>@aws-1-<region>.pooler.supabase.com:5432/postgres
+  Find it in: Supabase dashboard -> Settings -> Database -> Connection string -> Session pooler"
 
 # -- 3. Pull latest images / build local images --------------------------------
 log "Pulling pre-built images (may take a moment on first run) ..."

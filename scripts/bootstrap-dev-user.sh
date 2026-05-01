@@ -7,7 +7,7 @@
 #
 # Usage:
 #   ./scripts/bootstrap-dev-user.sh                # local Supabase
-#   ./scripts/bootstrap-dev-user.sh --hosted       # apply to $DATABASE_URL
+#   ./scripts/bootstrap-dev-user.sh --hosted       # apply to $SUPABASE_DATABASE_URL
 set -euo pipefail
 
 DEV_UUID="00000000-0000-0000-0000-000000000001"
@@ -45,12 +45,12 @@ EOF
 )
 
 if [[ "${1:-}" == "--hosted" ]]; then
-  if [[ -z "${DATABASE_URL:-}" ]]; then
-    echo "DATABASE_URL not set; source .env.local first." >&2
+  if [[ -z "${SUPABASE_DATABASE_URL:-}" ]]; then
+    echo "SUPABASE_DATABASE_URL not set; source .env.local first." >&2
     exit 1
   fi
-  echo "[bootstrap-dev-user] applying to hosted DATABASE_URL"
-  echo "$SQL" | psql "$DATABASE_URL"
+  echo "[bootstrap-dev-user] applying to hosted SUPABASE_DATABASE_URL"
+  echo "$SQL" | psql "$SUPABASE_DATABASE_URL"
 else
   echo "[bootstrap-dev-user] applying to local supabase_db_social-agent"
   echo "$SQL" | docker exec -i supabase_db_social-agent psql -U postgres -d postgres
