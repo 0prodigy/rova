@@ -1,0 +1,10 @@
+name: Naukri
+kind: job-source
+version: 0.0.0
+attribution:
+  origin: native
+  license: same-as-rova
+config:
+  description: >
+    SKELETON. Naukri.com search via their public listing pages. Will need
+    Crawl4AI + dedicated parsers; deferred to a later slice.

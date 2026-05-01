@@ -1,0 +1,10 @@
+name: Ashby
+kind: job-source
+version: 0.0.0
+attribution:
+  origin: native
+  license: same-as-rova
+config:
+  description: >
+    SKELETON. Ashby public job-board JSON endpoint. Will pattern after
+    greenhouse source.py once we hit the first user demand.

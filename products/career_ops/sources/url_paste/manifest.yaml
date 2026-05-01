@@ -1,0 +1,10 @@
+name: URL Paste
+kind: job-source
+version: 0.1.0
+attribution:
+  origin: native
+  license: same-as-rova
+config:
+  description: >
+    User pastes one or more job posting URLs. Source fetches each via
+    Crawl4AI, extracts a markdown JD, and emits a JobPosting.

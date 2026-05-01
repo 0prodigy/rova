@@ -1,0 +1,15 @@
+name: Greenhouse
+kind: job-source
+version: 0.1.0
+attribution:
+  origin: github.com/santifer/career-ops (MIT)
+  license: MIT
+config:
+  description: >
+    Greenhouse public job-board scanner. Pulls postings from
+    https://boards-api.greenhouse.io/v1/boards/<token>/jobs?content=true
+    for tokens listed in `tokens`.
+  tokens:
+    - anthropic
+    - openai
+    - polyai

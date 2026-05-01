@@ -1,0 +1,9 @@
+name: Lever
+kind: job-source
+version: 0.0.0
+attribution:
+  origin: native
+  license: same-as-rova
+config:
+  description: >
+    SKELETON. Lever.co public job-board JSON. Pattern after greenhouse.
