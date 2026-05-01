@@ -45,7 +45,7 @@
 2. **PostgREST schema-exposure for `ext_career_ops` not wired** — Slice 1c UI uses subprocess + JSON summary instead of supabase-js reads. Add via Management API PATCH `/v1/projects/<ref>/postgrest` when PAT is available.
 3. **`agent_runs.product_surface` CHECK constraint** dropped inline this slice (was pre-pivot `{career, social, generic}`). Baseline 001 updated; constraint dropped at runtime.
 4. **`scripts/bootstrap-dev-user.sh` swallows auth.users insert errors** — fixed-by-hand this slice; surface as a learning. The DO-block `EXCEPTION WHEN others THEN NULL` hides legitimate failures.
-5. **Playwright HTML→PDF render path not exercised** in benchmark (`--no-render-pdf`). Runtime tested by smoke-import only; first end-to-end PDF render is pending.
+5. **Playwright HTML→PDF render path not exercised** in benchmark (`--no-render-pdf`). Runtime tested by smoke-import only; first end-to-end PDF render is pending. Also: the `rova-products` bucket that `system/blobs.py` targets does NOT exist on the cloud Supabase project (verified via `SELECT * FROM storage.buckets`; existing buckets are `resumes` + `rova-media`). Slice 1d precondition: create the `rova-products` bucket via Supabase Studio or Management API before any `tailor_resume(render_pdf=True)` call. Alternative: change `system/blobs.BLOB_BUCKET` to `resumes` (already exists).
 6. **Match scoring is generic** — top match was 30/100 for sales roles vs. an engineer resume. Score-match works correctly; the seed roles + keywords don't naturally produce ≥80 matches. Rerun with engineer-aligned roles in `sources/greenhouse/manifest.yaml.tokens` is a 1-line change.
 
 ## How to reproduce
