@@ -8,12 +8,14 @@ is implicit, not hand-coded into every SQL string.
 
 from __future__ import annotations
 
+from system.pricing import PricingMode
 from system.product import Product
 
 PRODUCT = Product(
     slug="seo-auditor",
     ext_schema="ext_seo_auditor",
     python_import_root="products.seo_auditor",
+    pricing_mode=PricingMode.HOSTED_PAID,
 )
 
 __all__ = ["PRODUCT"]

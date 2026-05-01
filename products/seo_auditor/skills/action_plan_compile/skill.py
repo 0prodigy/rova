@@ -117,6 +117,7 @@ async def _compile_plan(
     raw = ""
     for attempt in (1, 2, 3):
         raw = await llm_chat(
+            PRODUCT,
             run_id=run_id,
             user_id=_NIL_UUID,
             role=model_role,
