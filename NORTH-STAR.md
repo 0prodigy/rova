@@ -62,15 +62,15 @@ Phases run in dependency order. No dates. Update each subsection after every shi
 
 ### Phase 0 — PoC #1 SEO Auditor
 
-- **Status:** in progress
+- **Status:** done
 - **Entry criteria:** This file exists and CLAUDE.md is rewritten. `rova-implementer` and `rova-debugger` subagents anchored.
 - **Exit criteria:**
   - [x] One product (SEO Auditor) runs end-to-end on the current `.env`.
-  - [ ] Backend skills + dev CLI + tiny Next.js page wired.
+  - [x] Backend skills + dev CLI + tiny Next.js page wired.
   - [x] Dead code burned inline: `app/src/app/jobright/`, `app/src/app/creator/`, `app/src/app/goalrunner/`, `app/extension-chrome/`, `agent-workspace-archive-2026-04-25/` (after user approval per migration plan).
   - [x] Crawl4AI added; license verified Apache-2.0.
   - [x] One real audit produced for one real domain.
-- **Last update:** 2026-05-02 — Slice 0c — on-page-audit + action-plan-compile shipped; 61 findings + 7 actions for ocoya.com audit a8271958.
+- **Last update:** 2026-05-01 — Slice 0d — `/audits` and `/audits/[id]` pages rendering live findings + action plan. Phase 0 complete.
 
 ### Phase 1 — Engine extraction + PoC #2 Content Creator
 

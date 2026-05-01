@@ -1,0 +1,108 @@
+// Phase 0 Slice 0d — bare-minimum audit detail page.
+// Server component, async. Direct Postgres reads via src/lib/audits-db.
+// Layout: header → action plan (summary + table) → findings grouped by severity.
+// No client JS, no charts, no auth — single-tenant localhost only. Phase 2
+// makes it pretty.
+import { notFound } from "next/navigation";
+import {
+  getAudit,
+  getActionPlan,
+  getFindings,
+  getCounts,
+  SEVERITY_BUCKETS,
+  type FindingRow,
+} from "@/lib/audits-db";
+
+export const dynamic = "force-dynamic";
+
+export default async function AuditDetailPage({
+  params,
+}: {
+  params: Promise<{ audit_id: string }>;
+}) {
+  const { audit_id } = await params;
+  const audit = await getAudit(audit_id);
+  if (!audit) notFound();
+
+  const [{ actions, summary }, findings, counts] = await Promise.all([
+    getActionPlan(audit_id),
+    getFindings(audit_id),
+    getCounts(audit_id),
+  ]);
+
+  // Group findings by severity (already sorted critical → info from SQL).
+  const grouped = new Map<string, FindingRow[]>();
+  for (const bucket of SEVERITY_BUCKETS) grouped.set(bucket.key, []);
+  for (const f of findings) {
+    if (!grouped.has(f.severity)) grouped.set(f.severity, []);
+    grouped.get(f.severity)!.push(f);
+  }
+
+  return (
+    <main className="max-w-4xl mx-auto p-6 text-sm">
+      <h1 className="text-2xl font-semibold mb-2">Audit · {audit.start_url}</h1>
+      <p className="text-gray-600 mb-1">
+        Status: {audit.status} · Started: {audit.started_at ?? "—"} · Completed:{" "}
+        {audit.completed_at ?? "—"}
+      </p>
+      <p className="text-gray-600 mb-6">
+        Pages crawled: {audit.max_pages} · Findings: {counts.findings} · Actions:{" "}
+        {counts.actions}
+      </p>
+
+      <h2 className="text-xl font-semibold mt-6 mb-2">Action Plan</h2>
+      {summary ? (
+        <p className="mb-4 whitespace-pre-wrap">{summary}</p>
+      ) : (
+        <p className="mb-4 text-gray-500">No summary recorded.</p>
+      )}
+      {actions.length === 0 ? (
+        <p className="text-gray-500">No actions recorded.</p>
+      ) : (
+        <table className="w-full border-collapse text-left mb-6">
+          <thead>
+            <tr className="border-b">
+              <th className="p-2">Priority</th>
+              <th className="p-2">Timeframe</th>
+              <th className="p-2">Effort</th>
+              <th className="p-2">Action</th>
+              <th className="p-2">Expected impact</th>
+            </tr>
+          </thead>
+          <tbody>
+            {actions.map((a) => (
+              <tr key={a.id} className="border-b align-top">
+                <td className="p-2">{a.priority}</td>
+                <td className="p-2">{a.timeframe}</td>
+                <td className="p-2">{a.effort_estimate}</td>
+                <td className="p-2">{a.action}</td>
+                <td className="p-2">{a.expected_impact}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      <h2 className="text-xl font-semibold mt-6 mb-2">Findings</h2>
+      {SEVERITY_BUCKETS.map((bucket) => {
+        const items = grouped.get(bucket.key) ?? [];
+        if (items.length === 0) return null;
+        return (
+          <section key={bucket.key} className="mb-4">
+            <h3 className={`text-base font-semibold ${bucket.className}`}>
+              {bucket.label} ({items.length})
+            </h3>
+            <ul className="list-disc pl-6">
+              {items.map((f) => (
+                <li key={f.id} className="mb-1">
+                  <span className="font-medium">{f.category}</span>: {f.finding} →{" "}
+                  <span className="text-gray-700">{f.recommendation}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </main>
+  );
+}
