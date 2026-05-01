@@ -1,6 +1,6 @@
 # Rova Platform — Architecture v3
 
-**Status:** LIVE as of 2026-05-01. Supersedes `10-architecture-v2.md` as the architectural reference. The v2 file is retained in place as historical diff context — do not delete.
+**Status:** LIVE as of 2026-05-01. Supersedes `10-architecture-v2.md` as the architectural reference.
 
 **Pivot thesis:** Rova v3 is a **rules-driven, ticket-shaped, agent-native platform**. Patterns borrowed from Paperclip (heartbeat wake, ticket queue, append-only audit, per-agent budgets, full observability), from OpenClaw (`SKILL.md` folders, already in v2 per ADR-027), and from `react-exe` (sandbox iframe runtime for dynamic UI). The agent stays Python. The platform stays single-tenant per Rova instance. End-state ≈ 10 products × ≈ 50 skills/product.
 

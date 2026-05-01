@@ -625,7 +625,7 @@ export default function Home() {
               <ArrowRight className="w-4 h-4" />
             </a>
             <a
-              href="/jobright"
+              href="/login"
               className="inline-flex items-center gap-2 px-4 py-3.5 text-[14px] font-medium transition-colors"
               style={{ color: 'var(--text-1)' }}
             >
@@ -1060,7 +1060,7 @@ export default function Home() {
             className="text-center mt-10"
           >
             <a
-              href="/jobright"
+              href="/"
               className="text-[13px] underline underline-offset-4"
               style={{ color: 'var(--text-3)' }}
             >
@@ -1171,7 +1171,7 @@ export default function Home() {
               <ArrowRight className="w-4 h-4" />
             </a>
             <a
-              href="/jobright"
+              href="/login"
               className="text-[14px] font-medium"
               style={{ color: 'var(--text-1)' }}
             >
@@ -1346,7 +1346,7 @@ export default function Home() {
             </p>
             <div className="flex items-center gap-5" aria-label="Rova links">
               <a
-                href="/jobright"
+                href="/login"
                 className="text-[12px] transition-colors"
                 style={{ color: 'var(--text-4)' }}
               >

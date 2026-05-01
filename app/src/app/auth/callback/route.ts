@@ -44,11 +44,7 @@ export async function GET(request: Request) {
       });
     }
 
-    // Post-pivot (T-P0): /dashboard is the stale pre-pivot UI.
-    // Route to /jobright (the actual product home), which itself
-    // redirects to /jobright/onboarding when no resume is on file
-    // and to /jobright/matches for returning users.
-    return NextResponse.redirect(`${origin}/jobright`);
+    return NextResponse.redirect(`${origin}/`);
   } catch (err) {
     console.error("Auth callback unexpected error:", err);
     return NextResponse.redirect(`${origin}/login?error=auth`);
