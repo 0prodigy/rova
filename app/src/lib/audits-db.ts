@@ -1,36 +1,13 @@
-// Phase 0 Slice 0d — direct Postgres reads for the SEO Auditor pages.
+// Phase 1 Slice 1a — Supabase Cloud reads via service-role JS client.
 //
-// We bypass the Supabase JS client + PostgREST here because:
-//   1. ext_seo_auditor is not exposed via PostgREST (`[api].schemas` would
-//      need to be set in supabase/config.toml + a Supabase restart).
-//   2. Single-tenant, server-only, no RLS — the simpler path is `pg` which
-//      is already in package.json.
+// Background: Slice 0d used pg-direct because the local Supabase CLI did not
+// expose `ext_seo_auditor` via PostgREST. With cloud Supabase wired up and
+// the schema added to `[api].schemas` (see .rova/runbooks/server-start.md),
+// PostgREST now serves the schema and we can use the JS client uniformly.
 //
-// When auth lands (Phase 2), this collapses back into the Supabase server
-// client with proper RLS on the public-facing tables.
-import { Pool, type PoolClient } from "pg";
-
-declare global {
-  var __auditsPgPool: Pool | undefined;
-}
-
-function pool(): Pool {
-  if (!global.__auditsPgPool) {
-    const url = process.env.DATABASE_URL;
-    if (!url) throw new Error("DATABASE_URL not set");
-    global.__auditsPgPool = new Pool({ connectionString: url, max: 4 });
-  }
-  return global.__auditsPgPool;
-}
-
-async function withClient<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
-  const c = await pool().connect();
-  try {
-    return await fn(c);
-  } finally {
-    c.release();
-  }
-}
+// Single-tenant, server-only: we use the service-role client (bypasses RLS).
+// `.schema("ext_seo_auditor")` selects the exposed schema per query.
+import { createServiceClient } from "@/lib/supabase";
 
 export type AuditRow = {
   id: string;
@@ -68,87 +45,102 @@ export type AuditCounts = {
   actions: number;
 };
 
+const AUDIT_COLUMNS =
+  "id, start_url, max_pages, status, started_at, completed_at";
+
+function db() {
+  return createServiceClient().schema("ext_seo_auditor");
+}
+
 export async function listAudits(): Promise<AuditRow[]> {
-  return withClient(async (c) => {
-    const r = await c.query<AuditRow>(
-      `SELECT id, start_url, max_pages, status,
-              started_at::text AS started_at,
-              completed_at::text AS completed_at
-       FROM ext_seo_auditor.audits
-       ORDER BY started_at DESC NULLS LAST`,
-    );
-    return r.rows;
-  });
+  const { data, error } = await db()
+    .from("audits")
+    .select(AUDIT_COLUMNS)
+    .order("started_at", { ascending: false, nullsFirst: false });
+  if (error) throw new Error(`listAudits: ${error.message}`);
+  return (data ?? []) as AuditRow[];
 }
 
 export async function getAudit(id: string): Promise<AuditRow | null> {
-  return withClient(async (c) => {
-    const r = await c.query<AuditRow>(
-      `SELECT id, start_url, max_pages, status,
-              started_at::text AS started_at,
-              completed_at::text AS completed_at
-       FROM ext_seo_auditor.audits WHERE id = $1`,
-      [id],
-    );
-    return r.rows[0] ?? null;
-  });
+  const { data, error } = await db()
+    .from("audits")
+    .select(AUDIT_COLUMNS)
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw new Error(`getAudit: ${error.message}`);
+  return (data ?? null) as AuditRow | null;
 }
 
-// SQL ordering critical → high → medium → low → info, then category.
-const SEVERITY_ORDER_SQL = `CASE severity
-    WHEN 'critical' THEN 1
-    WHEN 'high'     THEN 2
-    WHEN 'medium'   THEN 3
-    WHEN 'low'      THEN 4
-    WHEN 'info'     THEN 5
-    ELSE 6
-  END`;
+// Severity ordering critical → high → medium → low → info, then category, finding.
+// PostgREST has no SQL CASE equivalent — sort client-side using SEVERITY_BUCKETS.
+const SEVERITY_RANK: Record<string, number> = {
+  critical: 1,
+  high: 2,
+  medium: 3,
+  low: 4,
+  info: 5,
+};
 
 export async function getFindings(auditId: string): Promise<FindingRow[]> {
-  return withClient(async (c) => {
-    const r = await c.query<FindingRow>(
-      `SELECT id, category, severity, finding, recommendation
-       FROM ext_seo_auditor.findings
-       WHERE audit_id = $1
-       ORDER BY ${SEVERITY_ORDER_SQL}, category, finding`,
-      [auditId],
-    );
-    return r.rows;
+  const { data, error } = await db()
+    .from("findings")
+    .select("id, category, severity, finding, recommendation")
+    .eq("audit_id", auditId);
+  if (error) throw new Error(`getFindings: ${error.message}`);
+  const rows = (data ?? []) as FindingRow[];
+  return rows.sort((a, b) => {
+    const sa = SEVERITY_RANK[a.severity] ?? 6;
+    const sb = SEVERITY_RANK[b.severity] ?? 6;
+    if (sa !== sb) return sa - sb;
+    if (a.category !== b.category) return a.category.localeCompare(b.category);
+    return a.finding.localeCompare(b.finding);
   });
 }
 
 export async function getActionPlan(
   auditId: string,
 ): Promise<{ actions: ActionPlanRow[]; summary: string | null }> {
-  return withClient(async (c) => {
-    const a = await c.query<ActionPlanRow>(
-      `SELECT id, priority, timeframe, action, expected_impact, effort_estimate
-       FROM ext_seo_auditor.action_plans
-       WHERE audit_id = $1
-       ORDER BY priority`,
-      [auditId],
-    );
-    const s = await c.query<{ summary: string }>(
-      `SELECT summary FROM ext_seo_auditor.action_plan_summaries
-       WHERE audit_id = $1`,
-      [auditId],
-    );
-    return { actions: a.rows, summary: s.rows[0]?.summary ?? null };
-  });
+  const schema = db();
+  const [plansRes, summaryRes] = await Promise.all([
+    schema
+      .from("action_plans")
+      .select(
+        "id, priority, timeframe, action, expected_impact, effort_estimate",
+      )
+      .eq("audit_id", auditId)
+      .order("priority", { ascending: true }),
+    schema
+      .from("action_plan_summaries")
+      .select("summary")
+      .eq("audit_id", auditId)
+      .maybeSingle(),
+  ]);
+  if (plansRes.error) throw new Error(`getActionPlan.plans: ${plansRes.error.message}`);
+  if (summaryRes.error) throw new Error(`getActionPlan.summary: ${summaryRes.error.message}`);
+  return {
+    actions: (plansRes.data ?? []) as ActionPlanRow[],
+    summary: (summaryRes.data?.summary as string | undefined) ?? null,
+  };
 }
 
 export async function getCounts(auditId: string): Promise<AuditCounts> {
-  return withClient(async (c) => {
-    const f = await c.query<{ n: string }>(
-      `SELECT COUNT(*)::text AS n FROM ext_seo_auditor.findings WHERE audit_id = $1`,
-      [auditId],
-    );
-    const p = await c.query<{ n: string }>(
-      `SELECT COUNT(*)::text AS n FROM ext_seo_auditor.action_plans WHERE audit_id = $1`,
-      [auditId],
-    );
-    return { findings: Number(f.rows[0]?.n ?? 0), actions: Number(p.rows[0]?.n ?? 0) };
-  });
+  const schema = db();
+  const [findingsRes, actionsRes] = await Promise.all([
+    schema
+      .from("findings")
+      .select("id", { count: "exact", head: true })
+      .eq("audit_id", auditId),
+    schema
+      .from("action_plans")
+      .select("id", { count: "exact", head: true })
+      .eq("audit_id", auditId),
+  ]);
+  if (findingsRes.error) throw new Error(`getCounts.findings: ${findingsRes.error.message}`);
+  if (actionsRes.error) throw new Error(`getCounts.actions: ${actionsRes.error.message}`);
+  return {
+    findings: findingsRes.count ?? 0,
+    actions: actionsRes.count ?? 0,
+  };
 }
 
 export const SEVERITY_BUCKETS: ReadonlyArray<{
