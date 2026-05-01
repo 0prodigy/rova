@@ -1,0 +1,118 @@
+"""
+system/run.py — open/close `agent_runs` rows per product invocation.
+
+Phase 1 Slice 1c: `public.agent_observations` requires a non-null
+`run_id` (FK to `public.agent_runs`) and `user_id` (FK to `public.profiles`).
+Each product invocation that wants to write observations or learnings needs
+an `agent_runs` row first.
+
+Two callers across this slice — CareerOps run handler (commit #5/#8) and
+SEO Auditor finalize backport (commit #9) — would otherwise duplicate the
+INSERT. Build the helper now.
+
+The `product_surface` column on `agent_runs` is the natural product-scope
+field; we set it to `product.slug` so runs across products are queryable
+by surface. `goal_type='user_defined'` so the FK enum doesn't reject.
+
+Usage:
+
+    run_id = await open_run(
+        product=PRODUCT,
+        user_id=DEV_USER_UUID,
+        goal="Find AI/Full-stack roles in India",
+    )
+    try:
+        ...do work...
+        await close_run(run_id, status="done")
+    except Exception as exc:
+        await close_run(run_id, status="failed", error=str(exc))
+        raise
+"""
+
+from __future__ import annotations
+
+import uuid
+from typing import Literal
+
+import structlog
+
+from system.db import get_pool
+from system.product import Product
+
+__all__ = ["open_run", "close_run"]
+
+logger = structlog.get_logger(__name__)
+
+RunStatus = Literal["done", "failed", "cancelled"]
+
+
+async def open_run(
+    *,
+    product: Product,
+    user_id: str,
+    goal: str,
+) -> str:
+    """
+    Insert one `public.agent_runs` row in status='running'. Returns the
+    run_id (uuid string). Caller must invoke `close_run` with a terminal
+    status.
+
+    user_id must be a valid `public.profiles.id` — the FK chain enforces
+    `auth.users.id`. For Phase-0/1 PoCs with no auth, use the seeded dev
+    user 00000000-0000-0000-0000-000000000001.
+    """
+    run_id = str(uuid.uuid4())
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        await conn.execute(
+            """
+            INSERT INTO public.agent_runs (
+              id, user_id, goal_type, goal, status, product_surface
+            ) VALUES (
+              $1::uuid, $2::uuid, 'user_defined', $3, 'running', $4
+            )
+            """,
+            run_id,
+            user_id,
+            goal[:8000],
+            product.slug,
+        )
+    logger.info(
+        "system.run.opened",
+        run_id=run_id,
+        product=product.slug,
+        user_id=user_id,
+    )
+    return run_id
+
+
+async def close_run(
+    run_id: str,
+    *,
+    status: RunStatus,
+    error: str | None = None,
+) -> None:
+    """
+    Mark a run terminal. status must be 'done', 'failed', or 'cancelled'.
+    """
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        await conn.execute(
+            """
+            UPDATE public.agent_runs
+               SET status = $2::agent_run_status,
+                   finished_at = now(),
+                   error_message = $3,
+                   updated_at = now()
+             WHERE id = $1::uuid
+            """,
+            run_id,
+            status,
+            error,
+        )
+    logger.info(
+        "system.run.closed",
+        run_id=run_id,
+        status=status,
+        error=error,
+    )

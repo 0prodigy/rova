@@ -19,6 +19,7 @@ Usage from a product skill:
     rows = await query(PRODUCT, "SELECT * FROM {schema}.pages WHERE audit_id=$1::uuid", audit_id)
 """
 
+from system.pricing import PricingMode
 from system.product import Product
 
-__all__ = ["Product"]
+__all__ = ["Product", "PricingMode"]
