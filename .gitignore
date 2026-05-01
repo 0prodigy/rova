@@ -88,3 +88,5 @@ supabase/.temp/
 
 # playwright-mcp browser snapshots/console logs (validator runs)
 .playwright-mcp/
+
+# .rova/ is checked in (it is the agent's shared learning); do not gitignore.
