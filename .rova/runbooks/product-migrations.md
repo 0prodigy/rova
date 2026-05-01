@@ -52,11 +52,16 @@ For cloud, ensure the session pooler port `:5432` (not `:6543`) — see
   pg_extension`.
 
 - **Bucket for `system.blobs` doesn't exist.** Storage uploads fail with
-  `Bucket not found` if the `rova-products` bucket hasn't been created
-  on the project. Create via Supabase Studio → Storage, OR via
-  Management API. This is an admin one-time step; runtime never
-  creates buckets.
+  `Bucket not found` if the bucket `system.blobs.BLOB_BUCKET` points at
+  hasn't been created on the project. As of Slice 1d the default is
+  `resumes` (already exists on the cloud project; private/RLS-gated).
+  Per-product isolation is by path prefix (`<product.slug>/...`), not by
+  bucket. If you change `BLOB_BUCKET`, create the bucket via Supabase
+  Studio → Storage OR Management API first — runtime never creates
+  buckets.
 
 ## Last updated
 
-2026-05-02 — Slice 1c
+2026-05-02 — Slice 1d (BLOB_BUCKET flipped from `rova-products` →
+`resumes`; the latter already exists on cloud and path-prefixing
+isolates products)

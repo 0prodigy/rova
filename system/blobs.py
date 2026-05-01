@@ -8,17 +8,23 @@ service_role_key).storage.from_(bucket)` with a per-product path prefix
 so upload paths can never collide across products.
 
 Bucket convention:
-  - One bucket per Rova instance: `rova-products` (created once via
-    Supabase Studio or a setup script — Slice 1c does NOT create the
+  - One bucket per Rova instance: `resumes` (private; created once via
+    Supabase Studio or a setup script — this module does NOT create the
     bucket, since bucket creation is an admin operation, not a runtime
-    concern).
+    concern). Slice 1c originally targeted `rova-products`; Slice 1d
+    flipped to `resumes` because it already exists on the cloud project
+    and the per-product path prefix already isolates products inside the
+    bucket — a second bucket bought us nothing.
   - Object key: `<product.slug>/<path>` — `path` is the caller-supplied
-    relative path (e.g. "resumes/<id>.pdf").
+    relative path (e.g. "resumes/<id>.pdf"). The full storage key for a
+    CareerOps tailored PDF therefore looks like
+    `career-ops/resumes/<id>.pdf` — the leading `career-ops/` prefix is
+    what isolates products from each other.
+
+The `resumes` bucket is private (RLS-gated). Reads from product UIs MUST
+go through `signed_url(...)`; service-role uploads work directly.
 
 Signed URL TTL defaults to 1 hour; product UI links re-fetch on render.
-
-For Slice 1c the bucket name is hardcoded to `rova-products`. Slice 1d
-may surface a per-product bucket if isolation matters.
 """
 
 from __future__ import annotations
@@ -35,7 +41,7 @@ __all__ = ["put", "signed_url", "BLOB_BUCKET"]
 
 logger = structlog.get_logger(__name__)
 
-BLOB_BUCKET: Final[str] = "rova-products"
+BLOB_BUCKET: Final[str] = "resumes"
 
 
 def _client():
