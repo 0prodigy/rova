@@ -72,14 +72,14 @@ Phases run in dependency order. No dates. Update each subsection after every shi
   - [x] One real audit produced for one real domain.
 - **Last update:** 2026-05-01 — Slice 0d — `/audits` and `/audits/[id]` pages rendering live findings + action plan. Phase 0 complete.
 
-### Phase 1 — Engine extraction + PoC #2 Content Creator
+### Phase 1 — Engine extraction + PoC #2 CareerOps
 
 - **Status:** in progress (Slice 1b shipped)
 - **Entry criteria:** Phase 0 exit criteria all checked.
 - **Exit criteria:**
   - [x] PoC #1 refactored into `system/` (engine) + `products/seo-auditor/`.
   - [x] `products/<slug>/` layout proves itself (SKILL.md frontmatter, typed helpers, ext schema lifecycle).
-  - [ ] PoC #2 (Content Creator) half-built; gaps in the engine surfaced and patched.
+  - [ ] PoC #2 (CareerOps) half-built; gaps in the engine surfaced and patched.
   - [ ] Shared memory `agent_observations` + pgvector retrieval live and exercised by both products.
   - [ ] LLM-judge benchmarking harness wired.
 - **Last update:** 2026-05-02 — Slice 1b — `system/` namespace extracted (`db`, `llm`, `skills`, `product`, `types`); seo-auditor product migrated to use it via `Product(slug="seo-auditor", ext_schema="ext_seo_auditor")`. Zero `rova_agent.db|llm` imports left in `products/`; zero hand-coded `"ext_seo_auditor"` SQL literals in skill `.py` files. Compose follow-up routes LiteLLM at `${SUPABASE_DATABASE_URL}?schema=litellm` so spend-tracking paths have a connection (fixes pre-existing 400 "No connected db" on on-page-audit). Verified end-to-end against cloud Supabase: 3-page crawl → 19 findings → 8-action plan, /audits/[id] renders.
@@ -118,13 +118,14 @@ Phases run in dependency order. No dates. Update each subsection after every shi
 
 ## Product roster
 
-**Phase 0 PoCs (committed):**
+**Phase 0/1 PoCs (committed):**
 
-- **SEO Auditor** — first PoC. Crawl + audit a domain; produce a structured report. Exercises LLM, web scrape, DB record/query, HITL forms.
-- **Content Creator** — second PoC. Video/photo generation pipeline. Exercises files/blobs, judge benchmarking, longer-running heartbeat work.
+- **SEO Auditor** — first PoC (Phase 0). Crawl + audit a domain; produce a structured report. Exercises LLM, web scrape, DB record/query, HITL forms.
+- **CareerOps** — second PoC (Phase 1). Resume parsing, job sourcing, match scoring, resume tailoring, ATS scoring. Exercises files/blobs (PDF resume in/out), pluggable sources (job-source plugin kind), shared memory + judge benchmarking, and proves the `products/<slug>/` factory pattern with a domain disjoint from SEO. Forces engine completeness for product velocity.
 
 **Future candidates (swap freely as the user picks):**
 
+- Content Creator — video/photo generation pipeline; deferred from PoC #2.
 - Finance / Personal CFO — bank-statement ingest, categorize, weekly reports.
 - Researcher — deep research with cited synthesis (smallest viable product shape).
 - Outreach — cold campaigns, lead enrichment, deliverability guard.
@@ -132,7 +133,6 @@ Phases run in dependency order. No dates. Update each subsection after every shi
 - DealFlow — sales pipeline, stage advance, contract drafting.
 - Broker — RFP intake, term extraction, redline drafting.
 - Course Builder — notes/PDFs/transcripts → structured course + quizzes.
-- Goalrunner port — career ops, port from pre-pivot v2 work.
 - Law / Personal counsel — contract review, term comparison, redlines.
 
 ## What we keep, what we cut
