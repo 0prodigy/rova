@@ -1,6 +1,6 @@
 name: Greenhouse
 kind: job-source
-version: 0.1.0
+version: 0.2.0
 attribution:
   origin: github.com/santifer/career-ops (MIT)
   license: MIT
@@ -8,8 +8,72 @@ config:
   description: >
     Greenhouse public job-board scanner. Pulls postings from
     https://boards-api.greenhouse.io/v1/boards/<token>/jobs?content=true
-    for tokens listed in `tokens`.
+    for tokens listed in `tokens` (Greenhouse board slugs, NOT
+    keywords). Engineering-leaning boards by default; `polyai` was
+    dropped in Slice 1d because its job mix is dominated by
+    sales/account/multilingual roles. `openai`, `cohere`, `scale`,
+    `replicate`, `retool` all return 404 on the public boards-api
+    (their boards-api endpoints are gated or not enabled).
   tokens:
     - anthropic
-    - openai
-    - polyai
+    - stripe
+    - databricks
+    - cloudflare
+    - vercel
+    - airbnb
+    - gitlab
+  # Substring filters applied to job.title (lowercased) BEFORE the
+  # SourceQuery.keywords haystack match. Keep these include/exclude
+  # lists narrow — score-match still owns "is this a good fit" reasoning;
+  # this gate just cuts obvious non-engineering noise so cross-board
+  # multiplexing doesn't drown signal in sales/recruiting roles.
+  title_include:
+    - engineer
+    - software
+    - full-stack
+    - fullstack
+    - backend
+    - back end
+    - back-end
+    - frontend
+    - front-end
+    - python
+    - typescript
+    - node
+    - golang
+    - rust
+    - infra
+    - infrastructure
+    - platform
+    - applied
+    - ai
+    - ml
+    - llm
+    - machine learning
+    - research
+    - sre
+    - reliability
+  title_exclude:
+    - sales
+    - account executive
+    - account manager
+    - customer success
+    - customer support
+    - support engineer
+    - support specialist
+    - recruiter
+    - recruiting
+    - sourcer
+    - talent
+    - people partner
+    - hr
+    - human resources
+    - marketing
+    - communications
+    - finance
+    - legal
+    - compliance
+    - executive assistant
+    - office manager
+    - facilities
+    - multilingual

@@ -69,14 +69,43 @@ def _html_to_md(html: str) -> str:
     return "\n".join(lines)[:30_000]
 
 
-def _load_manifest_tokens() -> list[str]:
+def _load_manifest_config() -> dict[str, Any]:
     path = Path(__file__).resolve().parent / "manifest.yaml"
     raw = yaml.safe_load(path.read_text()) or {}
-    cfg = raw.get("config") or {}
+    return raw.get("config") or {}
+
+
+def _load_manifest_tokens() -> list[str]:
+    cfg = _load_manifest_config()
     tokens = cfg.get("tokens") or []
     if not isinstance(tokens, list):
         return []
     return [str(t) for t in tokens if t]
+
+
+def _load_title_filters() -> tuple[list[str], list[str]]:
+    cfg = _load_manifest_config()
+    inc = cfg.get("title_include") or []
+    exc = cfg.get("title_exclude") or []
+    inc_l = [str(s).lower() for s in inc if s] if isinstance(inc, list) else []
+    exc_l = [str(s).lower() for s in exc if s] if isinstance(exc, list) else []
+    return inc_l, exc_l
+
+
+def _title_pre_gate(title: str, include: list[str], exclude: list[str]) -> bool:
+    """Manifest-level title filter, applied BEFORE the SourceQuery.keywords
+    match. Exclude wins: if any exclude token is a substring of the
+    lowercased title, drop the job. Otherwise, if include is non-empty,
+    require at least one include token. Empty include + empty exclude =
+    pass-through.
+    """
+    t = title.lower()
+    for bad in exclude:
+        if bad and bad in t:
+            return False
+    if include:
+        return any(good in t for good in include if good)
+    return True
 
 
 def _matches_query(job_title: str, description_md: str, location: str | None, query: SourceQuery) -> bool:
@@ -109,12 +138,16 @@ async def fetch(query: SourceQuery) -> list[JobPosting]:
             kind="schema_mismatch",
             retryable=False,
         )
+    title_include, title_exclude = _load_title_filters()
 
-    out: list[JobPosting] = []
+    # Build per-token candidate lists (filtered) first, then round-robin
+    # merge into the final list so a single board with many postings
+    # doesn't crowd out smaller boards. This is the variety fix added in
+    # Slice 1d after the v1 sequential walk concentrated all matches on
+    # the first board (Anthropic) at small `limit`.
+    per_token: list[list[JobPosting]] = []
     async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
         for token in tokens:
-            if len(out) >= query.limit:
-                break
             url = _API_TEMPLATE.format(token=token)
             try:
                 resp = await client.get(url)
@@ -142,15 +175,19 @@ async def fetch(query: SourceQuery) -> list[JobPosting]:
             except Exception as exc:  # noqa: BLE001
                 logger.warning("greenhouse.parse_failed", token=token, error=str(exc))
                 continue
+            board_jobs: list[JobPosting] = []
             for raw in payload.get("jobs", []):
-                if len(out) >= query.limit:
-                    break
                 title = raw.get("title", "")
+                # Manifest-level title gate first — cheap substring check
+                # that drops obvious non-engineering noise BEFORE we
+                # bother building the description haystack.
+                if not _title_pre_gate(title, title_include, title_exclude):
+                    continue
                 location = (raw.get("location") or {}).get("name")
                 description_md = _html_to_md(raw.get("content") or "")
                 if not _matches_query(title, description_md, location, query):
                     continue
-                out.append(
+                board_jobs.append(
                     JobPosting(
                         source_slug="greenhouse",
                         external_id=str(raw.get("id")),
@@ -163,4 +200,16 @@ async def fetch(query: SourceQuery) -> list[JobPosting]:
                         raw={"token": token, "departments": raw.get("departments")},
                     )
                 )
+            if board_jobs:
+                per_token.append(board_jobs)
+
+    # Round-robin merge: take one from each board until limit or all empty.
+    out: list[JobPosting] = []
+    while per_token and len(out) < query.limit:
+        for bucket in list(per_token):
+            if len(out) >= query.limit:
+                break
+            if bucket:
+                out.append(bucket.pop(0))
+        per_token = [b for b in per_token if b]
     return out
