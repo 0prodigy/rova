@@ -62,6 +62,16 @@ prints a final `{"total": {...}}` summary.
   (DSN port flip — should be `:5432` per `server-start.md`). Check
   `SUPABASE_DATABASE_URL` ends in `:5432/postgres`, not `:6543`.
 
+- **Smoke-test contamination.** If you smoke-test `reembed_batch` with
+  a monkeypatched embed against the cloud DB, the WHERE clause in the
+  job will match every NULL-embedding row that has `meta.embed_error`
+  set — including any real learning rows from prior slices. Either
+  scope your test row with a marker (insert with
+  `meta.smoke=true` and SELECT on that key only), OR be ready to
+  revert the touched real rows back to NULL embedding + their original
+  embed_error tag (e.g. by signature-matching the fake vector). Don't
+  loosen the production WHERE clause to dodge this.
+
 ## Last updated
 
 2026-05-02 — Slice 1d (created; Gemini key still invalid this slice, so
