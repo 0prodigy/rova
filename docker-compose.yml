@@ -106,8 +106,20 @@ services:
       LANGFUSE_HOST: http://langfuse-web:3000
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-local-dev}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-local-dev}
-      # STORE_MODEL_IN_DB=False: T-P0 smoke scope uses config.yaml only.
-      # Set True and provide DATABASE_URL if LiteLLM admin UI model management is needed.
+      # ── DB wiring (Phase 1 Slice 1b follow-up) ────────────────────────────
+      # LiteLLM v1.81 has spend-tracking + audit-log code paths that fire when
+      # callbacks are configured (success_callback: ["langfuse"] in
+      # infra/litellm/config.yaml). With no DATABASE_URL, those paths return
+      # HTTP 400 "No connected db" on otherwise-valid completions — observed
+      # during the on-page-audit phase of the Slice 1a-followup smoke run.
+      # Fix: point LiteLLM at the same Supabase Postgres the rova-agent uses,
+      # but isolate to a dedicated `litellm` schema so its prisma migrations
+      # (~15 LiteLLM_* tables) cannot collide with `public` (Supabase auth +
+      # core app) or `ext_seo_auditor` (product schema). The `?schema=litellm`
+      # URL parameter is the standard Prisma mechanism.
+      # STORE_MODEL_IN_DB stays False — we do not need admin-UI model mgmt;
+      # the DB is for spend logs / audit logs only.
+      DATABASE_URL: ${SUPABASE_DATABASE_URL:-postgresql://postgres:postgres@host.docker.internal:54322/postgres}?schema=litellm
       STORE_MODEL_IN_DB: "False"
     extra_hosts:
       - "host.docker.internal:host-gateway"

@@ -96,6 +96,10 @@ services:
       LANGFUSE_HOST: http://langfuse-web:3000
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-local-dev}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-local-dev}
+      # See docker-compose.yml::litellm for the rationale; same fix applies to
+      # the Supabase-free variant. LiteLLM's spend-tracking paths emit HTTP 400
+      # "No connected db" without DATABASE_URL even when STORE_MODEL_IN_DB=False.
+      DATABASE_URL: ${SUPABASE_DATABASE_URL}?schema=litellm
       STORE_MODEL_IN_DB: "False"
     extra_hosts:
       - "host.docker.internal:host-gateway"

@@ -24,7 +24,8 @@ When pointing the worktree at a hosted Supabase project (Phase 1 onward):
 - **`supabase db query --linked` chokes on inline SQL `--` comments** because the CLI parses `--` as a flag delimiter. For migrations with comments, pass via `--file <path>` (not as a positional argument) or pipe over stdin. Don't strip the comments from the migration just to satisfy the CLI.
 - **Service role vs anon key.** `SUPABASE_SERVICE_ROLE_KEY` bypasses RLS — server-side only, never expose to the browser; route via API/server components. The anon key is safe under `NEXT_PUBLIC_*` and ships to clients (subject to RLS policies).
 - **Don't commit secrets.** PAT (`sbp_*`), DB password, and service-role key never land in git. `.env*` and `app/.env*` are in `.gitignore` — verify before each commit.
+- **LiteLLM `litellm` schema must exist before first stack-up** (Slice 1b followup). Compose now wires LiteLLM at `${SUPABASE_DATABASE_URL}?schema=litellm` so its spend-tracking + audit-log code paths (which return HTTP 400 "No connected db" otherwise) have a connection. Prisma's `migrate deploy` does NOT auto-create the schema — it expects it to exist. One-time setup against a fresh Supabase project: `psql "$SUPABASE_DATABASE_URL" -c "CREATE SCHEMA IF NOT EXISTS litellm"`. After that, the LiteLLM container's first start runs `prisma migrate deploy` which creates ~30 `LiteLLM_*` tables inside the `litellm` schema; subsequent starts are no-op.
 
 ## Last updated
 
-2026-05-02 (rename DATABASE_URL → SUPABASE_DATABASE_URL; pooler pinned at :5432)
+2026-05-02 (Slice 1b followup: LiteLLM wired at SUPABASE_DATABASE_URL with `?schema=litellm`; one-time `CREATE SCHEMA IF NOT EXISTS litellm` step added)
