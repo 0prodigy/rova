@@ -36,6 +36,12 @@ For Slice 1d:
     advice from any product's history.
   - Severity / kind ladder unification across products.
   - 180-day prune cron for agent_observations.
+
+Re-embed cron (Slice 1d, scaffolded):
+  Rows written via the no-embedding fallback below carry
+  `meta.embed_error`. The admin job `system.jobs.reembed_memory.reembed_batch`
+  (CLI: `scripts/reembed-memory.py`) backfills them once the upstream
+  embed provider is healthy. See `.rova/runbooks/reembed-memory.md`.
 """
 
 from __future__ import annotations
@@ -215,9 +221,10 @@ async def record_learning(
         )
         return fragment_id
 
-# TODO(slice-1d-or-later): re-embed cron for agent_memory_long rows where
-# embedding IS NULL — driven by meta->>'embed_error'. Also: 180-day prune
-# cron for agent_observations.
+# Slice 1d: re-embed cron now lives at system.jobs.reembed_memory.reembed_batch
+# (CLI: scripts/reembed-memory.py). Run after any upstream-embed-provider
+# fix to backfill rows that took the fallback path above. The 180-day
+# prune cron for agent_observations is still TODO.
 
 
 async def retrieve_similar(
