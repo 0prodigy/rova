@@ -34,8 +34,13 @@ logger = structlog.get_logger(__name__)
 
 
 class WorkExperience(BaseModel):
-    company: str
-    title: str
+    # All fields optional + defaults — real resumes vary widely in shape;
+    # the LLM mirrors that variability. We'd rather have a row with most
+    # fields filled than reject the whole resume on a missing title.
+    model_config = {"extra": "ignore"}
+
+    company: str = ""
+    title: str = ""
     start_date: str | None = None
     end_date: str | None = None
     location: str | None = None
@@ -43,7 +48,9 @@ class WorkExperience(BaseModel):
 
 
 class Education(BaseModel):
-    institution: str
+    model_config = {"extra": "ignore"}
+
+    institution: str = ""
     degree: str | None = None
     field_of_study: str | None = None
     start_date: str | None = None
@@ -51,7 +58,9 @@ class Education(BaseModel):
 
 
 class ResumeProfile(BaseModel):
-    name: str
+    model_config = {"extra": "ignore"}
+
+    name: str = ""
     email: str | None = None
     phone: str | None = None
     location: str | None = None
@@ -135,12 +144,13 @@ async def run(inputs: dict[str, Any]) -> dict[str, Any]:
     user_id = inputs["user_id"]
     model_role = inputs.get("model_role", "rova-exec")
 
-    is_local = os.path.isabs(pdf_path) and os.path.exists(pdf_path)
+    # Treat as local file if the path resolves to a real file on disk
+    # (absolute OR relative to cwd). Otherwise treat as a blobs key and
+    # fetch via signed URL.
+    is_local = os.path.exists(pdf_path)
     if is_local:
         pdf_bytes = _read_pdf_bytes_from_local(pdf_path)
-        # If we're parsing a local file, store path verbatim for the row;
-        # the UI flow uploads first so this is mainly a CLI/smoke shape.
-        stored_path = pdf_path
+        stored_path = os.path.abspath(pdf_path)
     else:
         pdf_bytes = _read_pdf_bytes_from_blobs(pdf_path)
         stored_path = pdf_path

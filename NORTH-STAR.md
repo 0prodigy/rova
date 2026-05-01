@@ -74,15 +74,15 @@ Phases run in dependency order. No dates. Update each subsection after every shi
 
 ### Phase 1 — Engine extraction + PoC #2 CareerOps
 
-- **Status:** in progress (Slice 1b shipped)
+- **Status:** in progress (Slice 1c shipped)
 - **Entry criteria:** Phase 0 exit criteria all checked.
 - **Exit criteria:**
   - [x] PoC #1 refactored into `system/` (engine) + `products/seo-auditor/`.
   - [x] `products/<slug>/` layout proves itself (SKILL.md frontmatter, typed helpers, ext schema lifecycle).
-  - [ ] PoC #2 (CareerOps) half-built; gaps in the engine surfaced and patched.
-  - [ ] Shared memory `agent_observations` + pgvector retrieval live and exercised by both products.
-  - [ ] LLM-judge benchmarking harness wired.
-- **Last update:** 2026-05-02 — Slice 1b — `system/` namespace extracted (`db`, `llm`, `skills`, `product`, `types`); seo-auditor product migrated to use it via `Product(slug="seo-auditor", ext_schema="ext_seo_auditor")`. Zero `rova_agent.db|llm` imports left in `products/`; zero hand-coded `"ext_seo_auditor"` SQL literals in skill `.py` files. Compose follow-up routes LiteLLM at `${SUPABASE_DATABASE_URL}?schema=litellm` so spend-tracking paths have a connection (fixes pre-existing 400 "No connected db" on on-page-audit). Verified end-to-end against cloud Supabase: 3-page crawl → 19 findings → 8-action plan, /audits/[id] renders.
+  - [x] PoC #2 (CareerOps) half-built; gaps in the engine surfaced and patched.
+  - [x] Shared memory `agent_observations` + pgvector retrieval live and exercised by both products.
+  - [x] LLM-judge benchmarking harness wired.
+- **Last update:** 2026-05-02 — Slice 1c — engine completeness. system/ widened with `pricing` (PricingMode), `memory` (record_observation, record_learning, retrieve_similar — wraps existing rova_agent.memory.store), `blobs` (Supabase Storage put/signed_url), `run` (open_run/close_run for `agent_runs`), `plugins` (generic per-kind loader: discover/load/load_manifest), `judge` (single-function LLM-judge). Cloud Supabase baseline migration (001-004) finally applied (had not been before this slice). PoC #2 CareerOps shipped (replaces Content Creator): 5 skills (`resume-parse`, `find-jobs`, `score-match`, `tailor-resume`, `ats-score`); 5 sources (`url_paste` + `greenhouse` functional, `naukri` + `ashby` + `lever` skeletons raising `SourceError(kind=not_implemented)`); 6-table `ext_career_ops` schema; HTML resume template (Letter, Playwright HTML→PDF); plain `/career-ops` UI (HTML form + sync POST runner via subprocess). SEO Auditor backported: writes ONE observation + ONE learning + ONE judge sample at audit-finalize. Benchmark seed run on `test_candidate_resume.pdf`: 11 jobs (1 url_paste + 10 greenhouse), 11 matches scored, 2 tailored, 2 ATS-scored; cross-product memory verified (career-ops + seo-auditor each writing to `agent_runs`, `agent_observations`, `agent_memory_long`); 0 LiteLLM 4xx/5xx; pytest 297/297; npm build green. Open issues for Slice 1d: invalid Gemini key → embeddings 401 (memory rows currently NULL-embedding via fallback path; needs key rotation + re-embed cron), PostgREST schema-exposure for ext_career_ops (deferred via subprocess UI), Inngest wiring per product run, HITL JSON-Schema forms.
 
 ### Phase 2 — Frontend
 

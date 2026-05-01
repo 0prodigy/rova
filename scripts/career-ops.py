@@ -29,20 +29,25 @@ def _bootstrap_paths() -> None:
     repo_root = Path(__file__).resolve().parent.parent
     sys.path.insert(0, str(repo_root))
     sys.path.insert(0, str(repo_root / "rova-agent" / "src"))
-    env_path = repo_root / ".env"
-    if env_path.exists():
-        for line in env_path.read_text().splitlines():
-            stripped = line.strip()
-            if not stripped or stripped.startswith("#") or "=" not in stripped:
-                continue
-            key, _, value = stripped.partition("=")
-            os.environ.setdefault(key.strip(), value.strip())
+    # Load both .env and .env.local — Next.js side keeps NEXT_PUBLIC_*,
+    # SUPABASE_SERVICE_ROLE_KEY in .env.local; rova-agent side keeps
+    # SUPABASE_DATABASE_URL + LiteLLM creds in .env. Skills span both.
+    for env_name in (".env", ".env.local"):
+        env_path = repo_root / env_name
+        if env_path.exists():
+            for line in env_path.read_text().splitlines():
+                stripped = line.strip()
+                if not stripped or stripped.startswith("#") or "=" not in stripped:
+                    continue
+                key, _, value = stripped.partition("=")
+                os.environ.setdefault(key.strip(), value.strip())
 
 
 _bootstrap_paths()
 
 from products.career_ops.product import PRODUCT  # noqa: E402
 from system.db import close_pool, fetchrow, query  # noqa: E402
+from system.memory import MemoryKind, record_learning, record_observation  # noqa: E402
 from system.run import close_run, open_run  # noqa: E402
 from system.skills import load_skill  # noqa: E402
 
@@ -206,6 +211,44 @@ async def cmd_full(args: argparse.Namespace) -> int:
                 print(f"[ats_score] match={match_id} score={ats['ats_score']}")
             except Exception as exc:  # noqa: BLE001
                 print(f"[ats_score] match={match_id} FAILED: {exc}")
+
+        # Engine memory: ONE observation + ONE learning at run-finalize.
+        # Mirrors SEO Auditor backport — proves both products use the
+        # engine memory facade.
+        await record_observation(
+            product=PRODUCT,
+            run_id=agent_run_id,
+            user_id=DEV_USER_UUID,
+            node_id="career-ops.finalize",
+            thought=(
+                f"matches_found={sm.get('matches_count', 0)} "
+                f"tailored={tailored_count} ats_count={ats_count}"
+            )[:200],
+            action={"goal": args.goal[:500], "max_jobs": args.max_jobs},
+            outcome={
+                "career_ops_run_id": career_ops_run_id,
+                "matches": sm.get("matches_count", 0),
+                "tailored": tailored_count,
+                "ats_count": ats_count,
+            },
+            tick=tailored_count,
+        )
+        try:
+            await record_learning(
+                product=PRODUCT,
+                user_id=DEV_USER_UUID,
+                content=(
+                    f"Career run for goal {args.goal!r}: "
+                    f"{sm.get('matches_count', 0)} matches; "
+                    f"top-N ATS scores tailored = {tailored_count}; "
+                    f"sources used = {list(fj.get('per_source', {}).keys())}"
+                ),
+                kind=MemoryKind.outcome,
+                source_run_id=agent_run_id,
+                extra_meta={"career_ops_run_id": career_ops_run_id},
+            )
+        except Exception as exc:  # noqa: BLE001
+            print(f"[record_learning] failed (non-fatal): {exc}")
 
         await _close_career_ops_run(career_ops_run_id, status="done")
         await close_run(agent_run_id, status="done")

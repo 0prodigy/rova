@@ -1,0 +1,76 @@
+2026-05-02 04:43:22 [info     ] db.pool.created                max_size=10 min_size=2
+2026-05-02 04:43:22 [info     ] system.run.opened              product=career-ops run_id=017f5b84-28a7-44c1-9c6c-0b969ebabbe2 user_id=00000000-0000-0000-0000-000000000001
+[run] agent_run_id=017f5b84-28a7-44c1-9c6c-0b969ebabbe2
+[run] career_ops_run_id=9f8fe08f-dd65-4601-aa22-3f3268973820
+2026-05-02 04:43:23 [info     ] llm.client.created             base_url=http://localhost:4000
+2026-05-02 04:43:31 [info     ] system.llm.chat.completed      actual_model=rova-exec completion_tokens=467 fell_back=False prompt_tokens=693 role=rova-exec run_id=017f5b84-28a7-44c1-9c6c-0b969ebabbe2
+2026-05-02 04:43:32 [info     ] resume_parse.done              experience_count=2 resume_id=a3f37f31-2095-4742-a57f-a606e2250b9c skills_count=21
+[resume_parse] resume_id=a3f37f31-2095-4742-a57f-a606e2250b9c
+[FETCH]... ↓ https://job-boards.greenhouse.io/anthropic/jobs/5161980008         
+| ✓ | ⏱: 1.39s 
+[SCRAPE].. ◆ https://job-boards.greenhouse.io/anthropic/jobs/5161980008         
+| ✓ | ⏱: 0.03s 
+[COMPLETE] ● https://job-boards.greenhouse.io/anthropic/jobs/5161980008         
+| ✓ | ⏱: 1.43s 
+2026-05-02 04:43:36 [info     ] find_jobs.source_done          inserted=1 slug=url_paste
+2026-05-02 04:43:41 [info     ] find_jobs.source_done          inserted=10 slug=greenhouse
+[find_jobs] {'jobs_count': 11, 'per_source': {'url_paste': 1, 'greenhouse': 10}}
+2026-05-02 04:43:44 [info     ] system.llm.chat.completed      actual_model=rova-exec completion_tokens=112 fell_back=False prompt_tokens=1531 role=rova-exec run_id=017f5b84-28a7-44c1-9c6c-0b969ebabbe2
+2026-05-02 04:43:45 [info     ] score_match.scored             job_id=fc05172d-565f-4708-ac67-27c3fedcd72c score=10 scored_so_far=1
+2026-05-02 04:43:47 [info     ] system.llm.chat.completed      actual_model=rova-exec completion_tokens=106 fell_back=False prompt_tokens=1560 role=rova-exec run_id=017f5b84-28a7-44c1-9c6c-0b969ebabbe2
+2026-05-02 04:43:48 [info     ] score_match.scored             job_id=d6f1340d-0fd9-40aa-843c-db37b664e495 score=10 scored_so_far=2
+2026-05-02 04:43:50 [info     ] system.llm.chat.completed      actual_model=rova-exec completion_tokens=102 fell_back=False prompt_tokens=1560 role=rova-exec run_id=017f5b84-28a7-44c1-9c6c-0b969ebabbe2
+2026-05-02 04:43:51 [info     ] score_match.scored             job_id=d438e9db-0218-47f2-89dc-068b8b04422e score=10 scored_so_far=3
+2026-05-02 04:43:53 [info     ] system.llm.chat.completed      actual_model=rova-exec completion_tokens=101 fell_back=False prompt_tokens=1560 role=rova-exec run_id=017f5b84-28a7-44c1-9c6c-0b969ebabbe2
+2026-05-02 04:43:54 [info     ] score_match.scored             job_id=28c9c025-a5d4-46c1-939f-8b654a38bb3c score=10 scored_so_far=4
+2026-05-02 04:43:56 [info     ] system.llm.chat.completed      actual_model=rova-exec completion_tokens=104 fell_back=False prompt_tokens=1560 role=rova-exec run_id=017f5b84-28a7-44c1-9c6c-0b969ebabbe2
+2026-05-02 04:43:56 [info     ] score_match.scored             job_id=e0709ec7-2652-4696-ad17-d75720e043d8 score=10 scored_so_far=5
+2026-05-02 04:43:58 [info     ] system.llm.chat.completed      actual_model=rova-exec completion_tokens=112 fell_back=False prompt_tokens=1550 role=rova-exec run_id=017f5b84-28a7-44c1-9c6c-0b969ebabbe2
+2026-05-02 04:43:58 [info     ] score_match.scored             job_id=e93989f9-dba0-474c-9e5a-911657a8dd5d score=10 scored_so_far=6
+2026-05-02 04:44:01 [info     ] system.llm.chat.completed      actual_model=rova-exec completion_tokens=93 fell_back=False prompt_tokens=1550 role=rova-exec run_id=017f5b84-28a7-44c1-9c6c-0b969ebabbe2
+2026-05-02 04:44:01 [info     ] score_match.scored             job_id=14f79e4d-f806-418b-932a-853124b8b50c score=10 scored_so_far=7
+2026-05-02 04:44:03 [info     ] system.llm.chat.completed      actual_model=rova-exec completion_tokens=98 fell_back=False prompt_tokens=1555 role=rova-exec run_id=017f5b84-28a7-44c1-9c6c-0b969ebabbe2
+2026-05-02 04:44:04 [info     ] score_match.scored             job_id=08e44770-8caf-4570-b581-c9391c30c0d1 score=10 scored_so_far=8
+2026-05-02 04:44:06 [info     ] system.llm.chat.completed      actual_model=rova-exec completion_tokens=122 fell_back=False prompt_tokens=1561 role=rova-exec run_id=017f5b84-28a7-44c1-9c6c-0b969ebabbe2
+2026-05-02 04:44:07 [info     ] score_match.scored             job_id=a08f9511-0d54-4f99-9fde-20c4c724c3d5 score=10 scored_so_far=9
+2026-05-02 04:44:09 [info     ] system.llm.chat.completed      actual_model=rova-exec completion_tokens=113 fell_back=False prompt_tokens=1623 role=rova-exec run_id=017f5b84-28a7-44c1-9c6c-0b969ebabbe2
+2026-05-02 04:44:10 [info     ] score_match.scored             job_id=4aa83414-b712-4a1a-b627-9b7952f5e886 score=10 scored_so_far=10
+2026-05-02 04:44:14 [info     ] system.llm.chat.completed      actual_model=rova-exec completion_tokens=106 fell_back=False prompt_tokens=1794 role=rova-exec run_id=017f5b84-28a7-44c1-9c6c-0b969ebabbe2
+2026-05-02 04:44:14 [info     ] score_match.scored             job_id=9db5358a-e798-4d69-95f2-75129276e395 score=10 scored_so_far=11
+[score_match] {'matches_count': 11, 'mean_score': 10.0}
+[top_matches] 2 selected
+2026-05-02 04:44:21 [info     ] system.llm.chat.completed      actual_model=rova-plan completion_tokens=273 fell_back=False prompt_tokens=1550 role=rova-plan run_id=017f5b84-28a7-44c1-9c6c-0b969ebabbe2
+2026-05-02 04:44:22 [info     ] tailor_resume.done             pdf_blob_path=None tailored_id=97e47d38-0ebb-4226-b820-f3a8d382c256
+[tailor_resume] match=99e34e39-c151-4dc5-a2b1-368b9eb324f8 tr_id=97e47d38-0ebb-4226-b820-f3a8d382c256 pdf=None
+2026-05-02 04:44:25 [info     ] system.llm.chat.completed      actual_model=rova-classify completion_tokens=122 fell_back=False prompt_tokens=1349 role=rova-classify run_id=017f5b84-28a7-44c1-9c6c-0b969ebabbe2
+2026-05-02 04:44:25 [info     ] ats_score.done                 match_id=99e34e39-c151-4dc5-a2b1-368b9eb324f8 score=45
+[ats_score] match=99e34e39-c151-4dc5-a2b1-368b9eb324f8 score=45
+2026-05-02 04:44:34 [info     ] system.llm.chat.completed      actual_model=rova-plan completion_tokens=338 fell_back=False prompt_tokens=1576 role=rova-plan run_id=017f5b84-28a7-44c1-9c6c-0b969ebabbe2
+2026-05-02 04:44:34 [info     ] tailor_resume.done             pdf_blob_path=None tailored_id=ab0549ff-bc0a-414c-a69a-219d35c3a8ca
+[tailor_resume] match=62d4e9fc-0c67-439b-b30e-998fa7050b11 tr_id=ab0549ff-bc0a-414c-a69a-219d35c3a8ca pdf=None
+2026-05-02 04:44:39 [info     ] system.llm.chat.completed      actual_model=rova-classify completion_tokens=176 fell_back=False prompt_tokens=1426 role=rova-classify run_id=017f5b84-28a7-44c1-9c6c-0b969ebabbe2
+2026-05-02 04:44:39 [info     ] ats_score.done                 match_id=62d4e9fc-0c67-439b-b30e-998fa7050b11 score=65
+[ats_score] match=62d4e9fc-0c67-439b-b30e-998fa7050b11 score=65
+2026-05-02 04:44:39 [info     ] system.memory.observation_written node_id=career-ops.finalize obs_id=27032f9f-c594-40d1-bcc7-e139a06fe5f1 product=career-ops run_id=017f5b84-28a7-44c1-9c6c-0b969ebabbe2
+2026-05-02 04:44:40 [warning  ] system.memory.embed_failed_inserting_no_embedding error=Client error '401 Unauthorized' for url 'http://localhost:4000/v1/embeddings'
+For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/401 kind=outcome product=career-ops
+2026-05-02 04:44:41 [info     ] system.memory.learning_written_no_embedding fragment_id=288b1f63-f84f-4063-96d9-661c4a1e18fb kind=outcome product=career-ops
+2026-05-02 04:44:43 [info     ] system.run.closed              error=None run_id=017f5b84-28a7-44c1-9c6c-0b969ebabbe2 status=done
+
+=== SUMMARY ===
+{
+  "career_ops_run_id": "9f8fe08f-dd65-4601-aa22-3f3268973820",
+  "agent_run_id": "017f5b84-28a7-44c1-9c6c-0b969ebabbe2",
+  "matches_found": 11,
+  "matches_with_ats_ge_80": 0,
+  "tailored_count": 2,
+  "ats_count": 2,
+  "jobs": {
+    "jobs_count": 11,
+    "per_source": {
+      "url_paste": 1,
+      "greenhouse": 10
+    }
+  }
+}
+2026-05-02 04:44:43 [info     ] db.pool.closed
