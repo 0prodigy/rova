@@ -94,8 +94,8 @@ Phases run in dependency order. No dates. Update each subsection after every shi
   - [ ] Dynamic JSON-Schema forms (Primitive A) rendering against live HITL requests.
   - [ ] One product dashboard live.
   - [ ] Supabase auth, single-user.
-  - [ ] Pre-pivot routes fully retired.
-- **Last update:** 2026-05-02 — entering; pre-pivot burn first.
+  - [x] Pre-pivot routes fully retired.
+- **Last update:** 2026-05-02 — Slice 2a — pre-pivot burn complete.
 
 ### Phase 3 — Landing + first sale
 
