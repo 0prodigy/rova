@@ -26,8 +26,12 @@ from system.judge import JudgeRubric, judge
 from system.llm import llm_chat
 from system.memory import MemoryKind, record_learning, record_observation
 from system.run import close_run, open_run
+from system.ui import UISurface
 
 logger = structlog.get_logger(__name__)
+
+
+_ACTION_PLAN_DOWNLOAD_ID = "a-action-download"
 
 
 # ── Pydantic schema for the LLM response ─────────────────────────────────────
@@ -195,6 +199,10 @@ async def run(inputs: dict[str, Any]) -> dict[str, Any]:
             "no dev-user fallback after Slice 2b)."
         )
     agent_run_id = inputs.get("agent_run_id")
+    # Slice 2f: optional surface emission. Empty without (goal_id,
+    # thread_id) — keeps the legacy CLI path identical.
+    goal_id: str | None = inputs.get("goal_id")
+    thread_id: str | None = inputs.get("thread_id")
     opened_agent_run = False
     if not agent_run_id:
         try:
@@ -352,6 +360,28 @@ async def run(inputs: dict[str, Any]) -> dict[str, Any]:
         except Exception as exc:  # noqa: BLE001
             logger.warning("action_plan.judge_failed", error=str(exc))
 
+    # Slice 2f: final dashboard emission. set_data populates the
+    # action plan items; a paired Action button + chat ack lands the
+    # user in "audit complete, here's your download" state. Bundled
+    # so the spec change and the chat ack are atomic in one tx.
+    if goal_id and user_id:
+        try:
+            await _emit_action_plan_complete(
+                user_id=user_id,
+                goal_id=goal_id,
+                thread_id=thread_id,
+                run_id=agent_run_id,
+                audit_id=audit_id,
+                actions=plan.actions,
+                summary=plan.summary,
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "action_plan_compile.emit_failed",
+                error=str(exc),
+                audit_id=audit_id,
+            )
+
     if opened_agent_run and agent_run_id:
         await close_run(agent_run_id, status="done")
 
@@ -372,3 +402,115 @@ async def run(inputs: dict[str, Any]) -> dict[str, Any]:
         "learning_id": learning_id,
         "judge_score": judge_score,
     }
+
+
+# ── UI Surface helpers (Slice 2f) ─────────────────────────────────────────────
+
+
+async def _emit_action_plan_complete(
+    *,
+    user_id: str,
+    goal_id: str,
+    thread_id: str | None,
+    run_id: str | None,
+    audit_id: str,
+    actions: list[Action],
+    summary: str,
+) -> None:
+    """Final dashboard update + chat ack.
+
+    Idempotent on re-dispatch: the Action button is keyed by a stable
+    id (_ACTION_PLAN_DOWNLOAD_ID), and re-emitting just refreshes
+    `data.action_plan` instead of double-adding the button.
+    """
+    surface = await UISurface.get_or_create(
+        user_id=user_id,
+        goal_id=goal_id,
+        product=PRODUCT.slug,
+        starter=None,
+    )
+    spec = surface.current_spec
+    components = spec.get("components", {})
+    high_count = (
+        spec.get("data", {}).get("high_severity_delta")
+        or spec.get("data", {}).get("high_severity_count")
+        or 0
+    )
+    findings_count = spec.get("data", {}).get("findings_count", 0)
+
+    plan_items = [
+        {
+            "priority": a.priority,
+            "timeframe": a.timeframe,
+            "action": a.action,
+            "expected_impact": a.expected_impact,
+            "effort_estimate": a.effort_estimate,
+        }
+        for a in actions
+    ]
+    next_data = {
+        **spec.get("data", {}),
+        "action_plan": plan_items,
+        "summary": summary,
+        "audit_complete": True,
+        "audit_id": audit_id,
+    }
+
+    chat_kwargs: dict[str, Any] | None = None
+    if thread_id:
+        chat_kwargs = {
+            "thread_id": thread_id,
+            "content": (
+                f"Audit complete — {findings_count} findings, "
+                f"{high_count} high-severity. Action plan ready for "
+                f"download."
+            ),
+            "run_id": run_id,
+        }
+
+    if _ACTION_PLAN_DOWNLOAD_ID in components:
+        # Re-dispatch: spec already carries the Action button. Just
+        # set_data + atomic chat ack.
+        await surface.set_data(
+            run_id=run_id,
+            data=next_data,
+            chat_message_kwargs=chat_kwargs,
+        )
+        return
+
+    # First emission: add the Action component + append to root +
+    # set_data via a single ui_patch (the data refresh rides as the
+    # last op so the catalog validator sees one consistent spec).
+    ops = [
+        {
+            "op": "add",
+            "path": f"/components/{_ACTION_PLAN_DOWNLOAD_ID}",
+            "value": {
+                "type": "Action",
+                "props": {
+                    "label": "Download action plan PDF",
+                    "kind": "primary",
+                    "onClick": {
+                        "kind": "tool",
+                        "name": "download_action_plan_pdf",
+                        "args": {"audit_id": audit_id},
+                    },
+                },
+            },
+        },
+        {
+            "op": "add",
+            "path": "/components/a-root/props/children/-",
+            "value": _ACTION_PLAN_DOWNLOAD_ID,
+        },
+        {
+            "op": "replace",
+            "path": "/data",
+            "value": next_data,
+        },
+    ]
+    await surface.patch(
+        run_id=run_id,
+        ops=ops,
+        chat_message_kwargs=chat_kwargs,
+    )

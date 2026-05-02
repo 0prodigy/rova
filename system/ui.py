@@ -298,8 +298,16 @@ class UISurface:
         run_id: str | None,
         spec: dict[str, Any],
         emitted_by: EmittedBy = "agent",
+        chat_message_kwargs: dict[str, Any] | None = None,
     ) -> int:
-        """Persist a full new spec. Returns the new monotonic version int."""
+        """Persist a full new spec. Returns the new monotonic version int.
+
+        ``chat_message_kwargs`` (optional, Slice 2f) — pass a dict like
+        ``{"thread_id": ..., "content": ..., "run_id": ...}`` and the
+        engine inserts a paired ``chat_message{role:'agent', surface_event_id=<this event id>}``
+        in the SAME database transaction (architect plan §2e atomicity).
+        Pre-2f callers omit the kwarg; the path is unchanged.
+        """
         next_version = self._current_version + 1
         next_spec = deepcopy(spec)
         next_spec["id"] = self._id
@@ -310,6 +318,7 @@ class UISurface:
             payload_for_event=next_spec,
             next_spec=next_spec,
             emitted_by=emitted_by,
+            chat_message_kwargs=chat_message_kwargs,
         )
 
     async def patch(
@@ -318,6 +327,7 @@ class UISurface:
         run_id: str | None,
         ops: list[dict[str, Any]],
         emitted_by: EmittedBy = "agent",
+        chat_message_kwargs: dict[str, Any] | None = None,
     ) -> int:
         """Apply an RFC-6902 patch. Returns the new monotonic version int.
 
@@ -382,6 +392,7 @@ class UISurface:
                 payload_for_event=next_spec,
                 next_spec=next_spec,
                 emitted_by=emitted_by,
+                chat_message_kwargs=chat_message_kwargs,
             )
 
         return await self._persist_mutation(
@@ -390,6 +401,7 @@ class UISurface:
             payload_for_event={"ops": ops},
             next_spec=next_spec,
             emitted_by=emitted_by,
+            chat_message_kwargs=chat_message_kwargs,
         )
 
     async def set_data(
@@ -398,6 +410,7 @@ class UISurface:
         run_id: str | None,
         data: dict[str, Any],
         emitted_by: EmittedBy = "agent",
+        chat_message_kwargs: dict[str, Any] | None = None,
     ) -> int:
         """Replace the spec's ``data`` section. Hot path; doesn't touch components.
 
@@ -417,6 +430,7 @@ class UISurface:
             payload_for_event={"data": data},
             next_spec=next_spec,
             emitted_by=emitted_by,
+            chat_message_kwargs=chat_message_kwargs,
         )
 
     # ── Internals ────────────────────────────────────────────────────────────
@@ -445,10 +459,11 @@ class UISurface:
         forced to the just-INSERTed event row id; callers should not
         pass it themselves.
 
-        Slice 2f will plumb this kwarg through the public ``replace`` /
-        ``patch`` / ``set_data`` methods. For now those methods do not
-        forward it; tests reach into ``_persist_mutation`` directly to
-        prove the atomic path works.
+        Slice 2f wired this kwarg through the public ``replace`` /
+        ``patch`` / ``set_data`` methods so skills can emit a spec
+        change + chat ack atomically (e.g. "audit complete — 12
+        findings ready"). Pre-2f callers that omit the kwarg get the
+        original behaviour: spec change only, no paired message.
         """
         validate_spec(next_spec)
         next_version = next_spec["version"]

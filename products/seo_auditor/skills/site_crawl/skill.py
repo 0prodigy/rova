@@ -22,8 +22,16 @@ from crawl4ai import AsyncWebCrawler, BrowserConfig, CacheMode, CrawlerRunConfig
 
 from products.seo_auditor.product import PRODUCT
 from system.db import acquire, fetchval
+from system.ui import UISurface
 
 logger = structlog.get_logger(__name__)
+
+
+# How often (in pages crawled) to push a KPI update. Smaller numbers
+# give snappier dashboards but multiply ui_set_data writes; 1 keeps
+# Slice 2f's demo dashboard responsive on small max_pages and is
+# cheap (one in-tx UPDATE per page).
+_KPI_FLUSH_EVERY = 1
 
 
 def _normalize(url: str) -> str:
@@ -67,6 +75,21 @@ async def run(inputs: dict[str, Any]) -> dict[str, Any]:
       inputs.user_id:    REQUIRED — public.profiles.id of the caller.
                          Slice 2b removed the dev-user fallback; runs
                          without a user_id are rejected.
+      inputs.audit_id:   optional. When supplied (HITL re-dispatch path
+                         from /api/audits/run), reuse the existing
+                         audits row and re-set status=running rather
+                         than INSERTing a fresh one. Keeps re-dispatch
+                         idempotent.
+      inputs.goal_id:    optional. When supplied along with the surface
+                         seed, mid-run KPI updates land on
+                         `public.ui_surface` for (user_id, goal_id).
+      inputs.thread_id:  optional. When supplied, the final completion
+                         emit is paired with a chat_message in one tx
+                         (`system.chat.post_agent_message` via
+                         `chat_message_kwargs`).
+      inputs.run_id:     optional public.agent_runs.id; threaded into
+                         ui_surface_event.run_id so the realtime
+                         payload links back to the run.
 
     Returns:
       {"audit_id": str, "pages_crawled": int}
@@ -84,19 +107,86 @@ async def run(inputs: dict[str, Any]) -> dict[str, Any]:
     if max_pages > 200:
         max_pages = 200
 
-    # Open audit row.
-    audit_id = await fetchval(
-        PRODUCT,
-        """
-        INSERT INTO {schema}.audits (start_url, max_pages, status, user_id)
-        VALUES ($1, $2, 'running', $3::uuid)
-        RETURNING id
-        """,
-        start_url,
-        max_pages,
-        user_id,
-    )
-    logger.info("site_crawl.audit_opened", audit_id=str(audit_id), start_url=start_url)
+    # Slice 2f: re-dispatch path passes audit_id from /api/audits/run.
+    # Reuse the row instead of INSERTing — otherwise HITL re-dispatch
+    # would create a parallel audits row + duplicate findings/plan
+    # downstream.
+    audit_id_in: str | None = inputs.get("audit_id")
+    goal_id: str | None = inputs.get("goal_id")
+    thread_id: str | None = inputs.get("thread_id")
+    agent_run_id: str | None = inputs.get("run_id")
+
+    if audit_id_in:
+        audit_id = audit_id_in
+        async with acquire(PRODUCT) as conn:
+            await conn.execute(
+                f"""
+                UPDATE {PRODUCT.ext_schema}.audits
+                   SET status = 'running',
+                       max_pages = $2,
+                       error = NULL,
+                       completed_at = NULL
+                 WHERE id = $1::uuid
+                """,
+                audit_id,
+                max_pages,
+            )
+        logger.info(
+            "site_crawl.audit_resumed",
+            audit_id=str(audit_id),
+            start_url=start_url,
+            max_pages=max_pages,
+        )
+    else:
+        # First-time path. Open a new audit row.
+        audit_id = await fetchval(
+            PRODUCT,
+            """
+            INSERT INTO {schema}.audits (start_url, max_pages, status, user_id)
+            VALUES ($1, $2, 'running', $3::uuid)
+            RETURNING id
+            """,
+            start_url,
+            max_pages,
+            user_id,
+        )
+        logger.info(
+            "site_crawl.audit_opened",
+            audit_id=str(audit_id),
+            start_url=start_url,
+        )
+
+    # If a goal_id was passed, materialise the surface up-front so
+    # mid-run KPI updates have something to write into. ``starter`` is
+    # only used on first creation; subsequent re-dispatches see the
+    # existing row.
+    surface: UISurface | None = None
+    if goal_id and user_id:
+        from system.starters import load_starter
+
+        try:
+            surface = await UISurface.get_or_create(
+                user_id=user_id,
+                goal_id=goal_id,
+                product=PRODUCT.slug,
+                starter=load_starter(PRODUCT.slug),
+            )
+        except Exception as exc:  # noqa: BLE001
+            # Surface init failures are non-fatal — the crawl still
+            # writes audits/pages. Log and continue without surface.
+            logger.warning(
+                "site_crawl.ui_surface_init_failed",
+                error=str(exc),
+                user_id=user_id,
+                goal_id=goal_id,
+            )
+            surface = None
+        else:
+            # If a stale Form (HITL max_pages prompt) is in the spec
+            # from the prior turn, patch it out before kicking off
+            # the crawl. Skill is the single writer for this surface
+            # in v1, so doing the cleanup at start is race-free.
+            await _maybe_patch_out_max_pages_form(surface, agent_run_id)
 
     pages_crawled = 0
     error: str | None = None
@@ -174,6 +264,27 @@ async def run(inputs: dict[str, Any]) -> dict[str, Any]:
                     pages_so_far=pages_crawled,
                 )
 
+                # Mid-run KPI flush. Bound to _KPI_FLUSH_EVERY so big
+                # crawls don't blow up ui_surface_event with one row per
+                # page; dashboards animate KPI updates regardless.
+                if surface is not None and (pages_crawled % _KPI_FLUSH_EVERY == 0):
+                    try:
+                        await surface.set_data(
+                            run_id=agent_run_id,
+                            data={
+                                **surface.current_spec.get("data", {}),
+                                "pages_crawled": pages_crawled,
+                                "max_pages": max_pages,
+                            },
+                        )
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning(
+                            "site_crawl.set_data_failed",
+                            error=str(exc),
+                            audit_id=str(audit_id),
+                            pages_so_far=pages_crawled,
+                        )
+
                 # Enqueue same-host internal links.
                 links = getattr(result, "links", None) or {}
                 internal = links.get("internal", []) if isinstance(links, dict) else []
@@ -215,4 +326,138 @@ async def run(inputs: dict[str, Any]) -> dict[str, Any]:
             )
         raise
 
+    # End-of-crawl emit: add a "crawl complete" Status pill into the
+    # surface root + final KPI snapshot. Chat ack is paired with the
+    # patch in one tx so the chat rail and surface stay in lockstep
+    # (see system.ui:_persist_mutation chat_message_kwargs).
+    if surface is not None:
+        try:
+            await _emit_crawl_complete(
+                surface=surface,
+                run_id=agent_run_id,
+                thread_id=thread_id,
+                pages_crawled=pages_crawled,
+                max_pages=max_pages,
+                start_url=start_url,
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "site_crawl.complete_emit_failed",
+                error=str(exc),
+                audit_id=str(audit_id),
+            )
+
     return {"audit_id": str(audit_id), "pages_crawled": pages_crawled}
+
+
+_STATUS_CRAWL_DONE_ID = "a-status-crawl"
+_FORM_MAX_PAGES_ID = "a-form-max-pages"
+
+
+async def _emit_crawl_complete(
+    *,
+    surface: UISurface,
+    run_id: str | None,
+    thread_id: str | None,
+    pages_crawled: int,
+    max_pages: int,
+    start_url: str,
+) -> None:
+    """Add a 'crawl complete' Status pill to the surface root + ack chat.
+
+    Idempotent: if the Status pill already exists (re-dispatch landed
+    twice for any reason), skip the patch.
+    """
+    spec = surface.current_spec
+    if _STATUS_CRAWL_DONE_ID in spec.get("components", {}):
+        # Re-dispatch / second pass — KPI update only, no double-add.
+        await surface.set_data(
+            run_id=run_id,
+            data={
+                **spec.get("data", {}),
+                "pages_crawled": pages_crawled,
+                "max_pages": max_pages,
+            },
+        )
+        return
+    ops = [
+        {
+            "op": "add",
+            "path": f"/components/{_STATUS_CRAWL_DONE_ID}",
+            "value": {
+                "type": "Status",
+                "props": {
+                    "label": f"Crawl complete: {pages_crawled} pages",
+                    "kind": "success",
+                },
+            },
+        },
+        {
+            "op": "add",
+            "path": "/components/a-root/props/children/-",
+            "value": _STATUS_CRAWL_DONE_ID,
+        },
+        # Update KPI counts inline (set_data would also work but a
+        # single patch keeps the event log tighter).
+        {
+            "op": "replace",
+            "path": "/data",
+            "value": {
+                **spec.get("data", {}),
+                "pages_crawled": pages_crawled,
+                "max_pages": max_pages,
+            },
+        },
+    ]
+    chat_kwargs: dict[str, Any] | None = None
+    if thread_id:
+        chat_kwargs = {
+            "thread_id": thread_id,
+            "content": (
+                f"Crawled {pages_crawled} pages from {start_url}. "
+                "Running on-page audit next."
+            ),
+            "run_id": run_id,
+        }
+    await surface.patch(
+        run_id=run_id,
+        ops=ops,
+        chat_message_kwargs=chat_kwargs,
+    )
+
+
+async def _maybe_patch_out_max_pages_form(
+    surface: UISurface,
+    run_id: str | None,
+) -> None:
+    """If a HITL Form for max_pages clarification is still in the spec,
+    remove it before kicking off the crawl. Skill is the single writer
+    in v1 — race-free."""
+    spec = surface.current_spec
+    components: dict[str, Any] = spec.get("components", {})
+    if _FORM_MAX_PAGES_ID not in components:
+        return
+    root_children = (
+        components.get("a-root", {})
+        .get("props", {})
+        .get("children", [])
+    )
+    ops: list[dict[str, Any]] = []
+    if _FORM_MAX_PAGES_ID in root_children:
+        idx = root_children.index(_FORM_MAX_PAGES_ID)
+        ops.append(
+            {
+                "op": "remove",
+                "path": f"/components/a-root/props/children/{idx}",
+            }
+        )
+    ops.append(
+        {"op": "remove", "path": f"/components/{_FORM_MAX_PAGES_ID}"}
+    )
+    try:
+        await surface.patch(run_id=run_id, ops=ops)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(
+            "site_crawl.form_cleanup_failed",
+            error=str(exc),
+        )

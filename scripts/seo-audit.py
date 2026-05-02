@@ -27,6 +27,7 @@ import asyncio
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 
 def _bootstrap_paths() -> None:
@@ -67,6 +68,7 @@ async def _cmd_crawl(args: argparse.Namespace) -> int:
             "start_url": args.start_url,
             "max_pages": args.max_pages,
             "user_id": user_id,
+            **_optional_run_context(args),
         }
     )
     print(f"audit_id={result['audit_id']}")
@@ -75,7 +77,12 @@ async def _cmd_crawl(args: argparse.Namespace) -> int:
 
 
 async def _cmd_audit(args: argparse.Namespace) -> int:
-    result = await on_page_audit_run({"audit_id": args.audit_id})
+    user_id = getattr(args, "user_id", None) or os.environ.get("ROVA_USER_ID")
+    inputs: dict[str, Any] = {"audit_id": args.audit_id}
+    if user_id:
+        inputs["user_id"] = user_id
+    inputs.update(_optional_run_context(args))
+    result = await on_page_audit_run(inputs)
     print(f"audit_id={result['audit_id']}")
     print(f"pages_analyzed={result['pages_analyzed']}")
     print(f"findings_count={result['findings_count']}")
@@ -129,9 +136,9 @@ def _resolve_user_id(args: argparse.Namespace) -> str:
 
 async def _cmd_plan(args: argparse.Namespace) -> int:
     user_id = _resolve_user_id(args)
-    result = await action_plan_compile_run(
-        {"audit_id": args.audit_id, "user_id": user_id}
-    )
+    inputs: dict[str, Any] = {"audit_id": args.audit_id, "user_id": user_id}
+    inputs.update(_optional_run_context(args))
+    result = await action_plan_compile_run(inputs)
     print(f"audit_id={result['audit_id']}")
     print(f"actions_count={result['actions_count']}")
     print("\n--- Executive summary ---")
@@ -141,29 +148,106 @@ async def _cmd_plan(args: argparse.Namespace) -> int:
 
 async def _cmd_full(args: argparse.Namespace) -> int:
     user_id = _resolve_user_id(args)
-    crawl_result = await site_crawl_run(
-        {
-            "start_url": args.start_url,
-            "max_pages": args.max_pages,
-            "user_id": user_id,
-        }
-    )
+    run_ctx = _optional_run_context(args)
+    crawl_inputs: dict[str, Any] = {
+        "start_url": args.start_url,
+        "max_pages": args.max_pages,
+        "user_id": user_id,
+        **run_ctx,
+    }
+    crawl_result = await site_crawl_run(crawl_inputs)
     audit_id = crawl_result["audit_id"]
+    # Re-dispatch path: subsequent skills must reuse the audit_id we
+    # just resumed/created. Even on the first-time path (no inputs
+    # audit_id), site_crawl returns the new id, so this is uniform.
+    run_ctx = {**run_ctx, "audit_id": str(audit_id)}
     print(f"[crawl] audit_id={audit_id} pages_crawled={crawl_result['pages_crawled']}")
 
-    audit_result = await on_page_audit_run({"audit_id": audit_id})
+    audit_inputs: dict[str, Any] = {
+        "audit_id": str(audit_id),
+        "user_id": user_id,
+        **run_ctx,
+    }
+    # on_page_audit doesn't take user_id today (it falls back to
+    # _NIL_UUID for llm_chat); pass user_id only when we have one so
+    # ui surface emission can fire.
+    audit_result = await on_page_audit_run(audit_inputs)
     print(
         f"[audit] pages_analyzed={audit_result['pages_analyzed']} "
         f"findings_count={audit_result['findings_count']}"
     )
 
-    plan_result = await action_plan_compile_run(
-        {"audit_id": audit_id, "user_id": user_id}
-    )
+    plan_inputs: dict[str, Any] = {
+        "audit_id": str(audit_id),
+        "user_id": user_id,
+        **run_ctx,
+    }
+    plan_result = await action_plan_compile_run(plan_inputs)
     print(f"[plan] actions_count={plan_result['actions_count']}")
     print("\n--- Executive summary ---")
     print(plan_result["summary"])
     return 0
+
+
+def _optional_run_context(args: argparse.Namespace) -> dict[str, Any]:
+    """Slice 2f: thread (goal_id, thread_id, run_id, audit_id) through
+    skill inputs when the caller (the API route or a manual re-dispatch)
+    supplies them. Empty dict on the legacy CLI path keeps existing
+    behaviour unchanged."""
+    out: dict[str, Any] = {}
+    for attr in ("goal_id", "thread_id", "run_id", "audit_id"):
+        value = getattr(args, attr, None)
+        if value:
+            out[attr] = value
+    return out
+
+
+def _add_run_context_flags(
+    parser: argparse.ArgumentParser,
+    *,
+    exclude: tuple[str, ...] = (),
+) -> None:
+    """Slice 2f: shared `--goal-id`/`--thread-id`/`--run-id`/`--audit-id`
+    flags. The /api/audits/run subprocess invocation passes these so
+    skill emissions (ui_set_data / ui_patch / chat ack) can target the
+    right surface + thread.
+
+    `exclude` lets a subcommand suppress a flag it already takes as a
+    positional (e.g. `audit <audit_id>` already has audit_id positional).
+    """
+    if "goal_id" not in exclude:
+        parser.add_argument(
+            "--goal-id",
+            dest="goal_id",
+            default=None,
+            help="public.ui_surface.goal_id (optional). When supplied "
+                 "skills emit ui_set_data + ui_patch into the surface.",
+        )
+    if "thread_id" not in exclude:
+        parser.add_argument(
+            "--thread-id",
+            dest="thread_id",
+            default=None,
+            help="public.chat_thread.id (optional). When supplied, "
+                 "completion emits are paired with a chat ack in one tx.",
+        )
+    if "run_id" not in exclude:
+        parser.add_argument(
+            "--run-id",
+            dest="run_id",
+            default=None,
+            help="public.agent_runs.id (optional). When supplied, "
+                 "ui_surface_event.run_id links the patch to the run.",
+        )
+    if "audit_id" not in exclude:
+        parser.add_argument(
+            "--audit-id",
+            dest="audit_id",
+            default=None,
+            help="ext_seo_auditor.audits.id (optional). When supplied, "
+                 "site-crawl reuses the row instead of INSERTing a new "
+                 "one (HITL re-dispatch path).",
+        )
 
 
 # ── Dispatcher ───────────────────────────────────────────────────────────────
@@ -192,12 +276,19 @@ def main() -> int:
         help="public.profiles.id of the caller (multi-tenant; required). "
              "Falls back to ROVA_USER_ID env if unset.",
     )
+    _add_run_context_flags(p_crawl)
     p_crawl.set_defaults(func=_cmd_crawl)
 
     p_audit = subparsers.add_parser(
         "audit", help="Run on-page LLM audit over an existing audit's pages."
     )
     p_audit.add_argument("audit_id", help="ext_seo_auditor.audits.id (uuid).")
+    p_audit.add_argument(
+        "--user-id",
+        help="public.profiles.id of the caller (optional for the audit "
+             "subcommand; required to materialise the UI surface).",
+    )
+    _add_run_context_flags(p_audit, exclude=("audit_id",))
     p_audit.set_defaults(func=_cmd_audit)
 
     p_plan = subparsers.add_parser(
@@ -209,6 +300,7 @@ def main() -> int:
         help="public.profiles.id of the caller (multi-tenant; required). "
              "Falls back to ROVA_USER_ID env if unset.",
     )
+    _add_run_context_flags(p_plan, exclude=("audit_id",))
     p_plan.set_defaults(func=_cmd_plan)
 
     p_full = subparsers.add_parser(
@@ -223,6 +315,7 @@ def main() -> int:
         help="public.profiles.id of the caller (multi-tenant; required). "
              "Falls back to ROVA_USER_ID env if unset.",
     )
+    _add_run_context_flags(p_full)
     p_full.set_defaults(func=_cmd_full)
 
     args = parser.parse_args()
