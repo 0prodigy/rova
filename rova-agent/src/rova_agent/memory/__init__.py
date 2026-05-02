@@ -10,7 +10,7 @@ Public API:
   from rova_agent.memory.agno_adapter import AgnoMemoryAdapter
   from rova_agent.memory.schema import MemoryKind, MemoryItem, MemoryWrite
 
-Embedding model: Gemini text-embedding-004 (768-dim).
+Embedding model: Gemini gemini-embedding-001 (768-dim via outputDimensionality).
 """
 
 from rova_agent.memory import store  # noqa: F401 — re-export for convenience

@@ -11,7 +11,7 @@ Used by:
   - tools.memory.skill_promote  (cross_user_skills — 1536-dim per migration 026)
 
 Why not the existing rova_agent/memory/embed.py?
-  That helper uses Gemini text-embedding-004 (768-dim) for agent_memory_long.
+  That helper uses Gemini gemini-embedding-001 (768-dim) for agent_memory_long.
   Migration 026 notes that skill tables require a 1536-dim model. This helper
   consolidates to a single embedding model (OpenAI text-embedding-3-small) and
   migration 027 widens agent_memory_long to 1536-dim to match.

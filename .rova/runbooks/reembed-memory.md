@@ -53,7 +53,8 @@ prints a final `{"total": {...}}` summary.
 
 - **`UPDATE ... SET embedding = $2::vector` errors with cast failure.**
   Inspect the embed return shape — it must be a list of floats of
-  length 768 (Gemini text-embedding-004). The script formats as the
+  length 768 (Gemini gemini-embedding-001 with outputDimensionality=768).
+  The script formats as the
   pgvector text repr `[f1,f2,...]`; if `embed()` ever returns a
   different dim or a non-numeric the cast fails fast. Don't paper over
   it, fix `embed()` or its config.

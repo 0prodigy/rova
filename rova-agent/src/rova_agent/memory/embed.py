@@ -2,9 +2,16 @@
 Embedding via the LiteLLM proxy (ADR-024 — sole LLM egress).
 
 Per ADR-005 the existing `agent_memory_long.embedding` column is vector(768);
-keep `text-embedding-004` (768-dim) so existing rows stay queryable. The model
-string is routed through LiteLLM `/v1/embeddings` rather than calling Gemini
-directly — the proxy handles provider auth and Langfuse tracing.
+we use Gemini `gemini-embedding-001` with `outputDimensionality=768` (sent as
+the OpenAI-spec `dimensions` field in the `/v1/embeddings` payload, which
+LiteLLM forwards) so existing rows stay queryable. The model string is routed
+through LiteLLM `/v1/embeddings` rather than calling Gemini directly — the
+proxy handles provider auth and Langfuse tracing.
+
+Slice 1d follow-up (2026-05-02): Google retired `text-embedding-004` from
+v1beta; `gemini-embedding-001` is the successor and is the only Gemini
+embedding model accepting fresh API keys. The 768-dim choice keeps the
+`agent_memory_long.embedding vector(768)` column unchanged.
 
 LRU cache (1000 entries) keyed on SHA256 of content string.
 Redis cache is not used (PRINCIPLES.md: no new vendor without ADR).
@@ -27,8 +34,8 @@ logger = structlog.get_logger(__name__)
 
 # ── Embedding model config ────────────────────────────────────────────────
 # Model string is sent to LiteLLM as-is. The proxy maps it to the underlying
-# provider (Gemini → text-embedding-004) per infra/litellm/config.yaml.
-EMBEDDING_MODEL = "text-embedding-004"
+# provider (Gemini → gemini-embedding-001) per infra/litellm/config.yaml.
+EMBEDDING_MODEL = "gemini-embedding-001"
 EMBEDDING_DIM = 768
 
 # ── In-process LRU cache (1000 entries, keyed on SHA256(content)) ─────────
@@ -63,7 +70,7 @@ async def embed(
     run_id: str | None = None,
 ) -> list[float]:
     """
-    Embed a single text string using Gemini text-embedding-004.
+    Embed a single text string using Gemini gemini-embedding-001 at 768 dim.
 
     Returns a 768-dim float list. Cache hit → no API call, no usage event.
     Cache miss → API call + optional usage_events write when pool is provided.
@@ -96,6 +103,11 @@ async def embed(
     payload = {
         "model": EMBEDDING_MODEL,
         "input": text,
+        # Gemini gemini-embedding-001 native dim is 3072; LiteLLM forwards
+        # OpenAI-spec `dimensions` to Gemini's `outputDimensionality`. Belt
+        # to the config-side default in infra/litellm/config.yaml — keeps
+        # the 768 contract local to the caller, won't drift if config edits.
+        "dimensions": EMBEDDING_DIM,
     }
 
     async with httpx.AsyncClient(timeout=30.0) as client:

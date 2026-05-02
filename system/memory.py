@@ -17,7 +17,7 @@ Two distinct surfaces under one module:
    retrieval defaults off (filter clause requires the product tag).
 
 Architect-plan correction: `agent_memory_long.embedding` is `vector(768)`
-(Gemini text-embedding-004), NOT 1536 as the plan stated. Primary source:
+(Gemini gemini-embedding-001 at 768-dim), NOT 1536 as the plan stated. Primary source:
 `supabase/migrations/20260501000000_001_baseline.sql:` agent_memory_long
 DDL + `rova_agent.memory.embed.EMBEDDING_DIM = 768`. We reuse the existing
 `rova_agent.memory.store.write_long/search_long` codepaths without
