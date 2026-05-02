@@ -75,6 +75,37 @@ prints a final `{"total": {...}}` summary.
 
 ## Last updated
 
-2026-05-02 — Slice 1d (created; Gemini key still invalid this slice, so
-the script's loop-against-real-API run is deferred until key rotation).
-No learnings collected yet; populate as you go.
+2026-05-02 — Slice 1d follow-up: drained the backlog for the first time
+against a live Gemini API key.
+
+Pre-state (gathered before run):
+```
+SELECT meta->>'product', COUNT(*)
+  FROM public.agent_memory_long
+ WHERE embedding IS NULL AND meta ? 'embed_error'
+ GROUP BY 1;
+-- career-ops  | 2
+-- seo-auditor | 1
+```
+
+Run:
+```
+$ rova-agent/.venv/bin/python scripts/reembed-memory.py --batch 50 --loop
+{"scanned": 3, "embedded": 3, "skipped_errors": 0, "batch": 50}
+{"scanned": 0, "embedded": 0, "skipped_errors": 0, "batch": 50}
+{"total": {"scanned": 3, "embedded": 3, "skipped_errors": 0}}
+```
+
+Post-state: both products have embedded rows, zero NULL-embedding rows
+remain, zero rows still carry meta.embed_error.
+
+Model in effect: `gemini-embedding-001` at `outputDimensionality=768`
+(see Slice 1d follow-up commit `phase-1-slice-1d-followup: switch
+embedding model to gemini-embedding-001 (768-dim)`). Script + inner
+`reembed_batch(...)` were unchanged this run — the Slice 1d scaffolding
+worked end-to-end on first invocation against the real provider. No fix
+applied; the only prereq was the upstream embed model + key rotation.
+
+2026-05-02 — Slice 1d (initial scaffolding; Gemini key still invalid that
+slice, so the script's loop-against-real-API run was deferred until key
+rotation). Drained one slice later (above).
