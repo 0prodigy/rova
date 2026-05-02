@@ -89,6 +89,28 @@ class _FakeConnection:
         sql_norm = " ".join(sql.split())
         if "gen_random_uuid" in sql_norm:
             return str(uuid.uuid4())
+        # Slice 2e: ui_surface_event INSERT now uses RETURNING id so
+        # the row id can be threaded into a paired chat_message insert
+        # in the same transaction (atomicity rule). Same payload-record
+        # logic as the .execute() variant.
+        if (
+            "INSERT INTO public.ui_surface_event" in sql_norm
+            and "RETURNING id" in sql_norm
+        ):
+            sid, run_id, version, kind, payload_json, emitted_by = args
+            new_event_id = str(uuid.uuid4())
+            self.pool.events.append(
+                {
+                    "id": new_event_id,
+                    "surface_id": sid,
+                    "run_id": run_id,
+                    "version": version,
+                    "kind": kind,
+                    "payload": json.loads(payload_json),
+                    "emitted_by": emitted_by,
+                }
+            )
+            return new_event_id
         raise NotImplementedError(f"fake fetchval: {sql_norm[:120]}")
 
     async def execute(self, sql: str, *args):

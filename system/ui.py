@@ -229,15 +229,16 @@ class UISurface:
             # Initial event so the log is never empty — kind='replace'
             # because we just landed a full spec; emitted_by='agent' as
             # the run is the originator (cron/user only show up later).
-            # Same parameter shape as the mutation path so test/prod
-            # callers exercise one INSERT signature.
-            await conn.execute(
+            # Same RETURNING shape as the mutation path so callers
+            # exercise one INSERT signature; we discard the id here
+            # because there's no paired chat_message on first-create.
+            await conn.fetchval(
                 """
                 INSERT INTO public.ui_surface_event (
                     surface_id, run_id, version, kind, payload, emitted_by
                 ) VALUES (
                     $1::uuid, $2, $3, $4, $5::jsonb, $6
-                )
+                ) RETURNING id
                 """,
                 new_id,
                 None,
@@ -428,38 +429,78 @@ class UISurface:
         payload_for_event: dict[str, Any],
         next_spec: dict[str, Any],
         emitted_by: EmittedBy,
+        chat_message_kwargs: dict[str, Any] | None = None,
     ) -> int:
-        """Validate next_spec, then UPDATE ui_surface + INSERT event in one tx."""
+        """Validate next_spec, then UPDATE ui_surface + INSERT event in one tx.
+
+        Slice 2e atomicity rule (architect plan §2e): when the agent
+        emits a spec mutation alongside a chat reply (e.g. mid-run
+        nudge response), the spec event row and the chat_message row
+        must land in the SAME database transaction so a renderer never
+        sees one without the other. Pass ``chat_message_kwargs`` —
+        a dict like ``{"thread_id": ..., "content": ..., "run_id": ...}``
+        — and we'll insert a ``chat_message{role:'agent',
+        surface_event_id=<this event id>}`` inside the open tx via
+        ``system.chat.post_agent_message``. ``surface_event_id`` is
+        forced to the just-INSERTed event row id; callers should not
+        pass it themselves.
+
+        Slice 2f will plumb this kwarg through the public ``replace`` /
+        ``patch`` / ``set_data`` methods. For now those methods do not
+        forward it; tests reach into ``_persist_mutation`` directly to
+        prove the atomic path works.
+        """
         validate_spec(next_spec)
         next_version = next_spec["version"]
+        # Local import to avoid a circular reference at module-load
+        # time (system.chat is small but still imports system.db,
+        # same as we do — keep the seam thin).
+        from system.chat import post_agent_message
+
         pool = await get_pool()
         async with pool.acquire() as conn, conn.transaction():
-                await conn.execute(
-                    """
-                    UPDATE public.ui_surface
-                       SET current_spec    = $2::jsonb,
-                           current_version = $3,
-                           updated_at      = now()
-                     WHERE id = $1::uuid
-                    """,
-                    self._id,
-                    json.dumps(next_spec),
-                    next_version,
-                )
-                await conn.execute(
-                    """
-                    INSERT INTO public.ui_surface_event (
-                        surface_id, run_id, version, kind, payload, emitted_by
-                    ) VALUES (
-                        $1::uuid, $2, $3, $4, $5::jsonb, $6
-                    )
-                    """,
-                    self._id,
-                    _maybe_uuid(run_id),
-                    next_version,
-                    kind,
-                    json.dumps(payload_for_event),
-                    emitted_by,
+            await conn.execute(
+                """
+                UPDATE public.ui_surface
+                   SET current_spec    = $2::jsonb,
+                       current_version = $3,
+                       updated_at      = now()
+                 WHERE id = $1::uuid
+                """,
+                self._id,
+                json.dumps(next_spec),
+                next_version,
+            )
+            # RETURNING id so we can thread the new event row into a
+            # paired chat_message insert in the SAME transaction.
+            event_id = await conn.fetchval(
+                """
+                INSERT INTO public.ui_surface_event (
+                    surface_id, run_id, version, kind, payload, emitted_by
+                ) VALUES (
+                    $1::uuid, $2, $3, $4, $5::jsonb, $6
+                ) RETURNING id
+                """,
+                self._id,
+                _maybe_uuid(run_id),
+                next_version,
+                kind,
+                json.dumps(payload_for_event),
+                emitted_by,
+            )
+            if chat_message_kwargs is not None:
+                # Caller must not pre-set surface_event_id — we own it.
+                # Drop any incoming value silently rather than raising;
+                # the contract is "pass thread_id + content (and
+                # optionally run_id / tool_call), we'll wire the link."
+                kw = dict(chat_message_kwargs)
+                kw.pop("surface_event_id", None)
+                kw.pop("conn", None)
+                # role defaults to 'agent' inside post_agent_message.
+                await post_agent_message(
+                    surface_event_id=str(event_id),
+                    conn=conn,
+                    **kw,
                 )
         # In-memory state only flips after the tx commits successfully.
         self._current_spec = next_spec
@@ -470,6 +511,7 @@ class UISurface:
             kind=kind,
             version=next_version,
             run_id=run_id,
+            chat_paired=chat_message_kwargs is not None,
         )
         return next_version
 
