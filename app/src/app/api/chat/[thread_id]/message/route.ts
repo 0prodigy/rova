@@ -250,6 +250,8 @@ async function handleHitlResponse(args: {
   supabase: SupabaseSSR;
 }): Promise<NextResponse> {
   const { threadId, userId, goalId, toolCall, userMessage, supabase } = args;
+  // goalId is captured for the surface lookup just below, not for the
+  // agent_runs lookup (which keys on thread_id — see below).
   const formName = toolCall.args.form;
   const value = toolCall.args.value;
   if (formName !== "max_pages_update" || !value || typeof value !== "object") {
@@ -303,14 +305,18 @@ async function handleHitlResponse(args: {
       ? surfaceData.audit_id
       : undefined;
 
-  // Locate the awaiting-human run for this goal so we can attribute
+  // Locate the awaiting-human run for this thread so we can attribute
   // the re-dispatch to it (run_id rides into ui_surface_event +
-  // chat_message). RLS gates per-user — the row is the caller's.
+  // chat_message). Match on agent_runs.thread_id (text column written
+  // by system/run.py:open_run) — NOT on goal_id, which open_run leaves
+  // null. RLS gates per-user — the row is the caller's. We still pin
+  // user_id explicitly as a belt-and-braces guard against an RLS
+  // misconfig leaking another tenant's run.
   const runRes = await supabase
     .from("agent_runs")
     .select("id")
     .eq("user_id", userId)
-    .eq("goal_id", goalId)
+    .eq("thread_id", threadId)
     .eq("status", "awaiting_human")
     .order("started_at", { ascending: false })
     .limit(1)

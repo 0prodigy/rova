@@ -64,8 +64,11 @@ async def open_run(
     ROVA_USER_ID env, app routes derive from the SSR Supabase session).
 
     thread_id (Slice 2f) — optional. When supplied, written to
-    agent_runs.thread_id (text column). The chat-message API route
-    uses it to locate the awaiting_human run for HITL re-dispatch.
+    agent_runs.thread_id (text column). The chat-message API route's
+    HITL handler keys the awaiting_human-run lookup off this column —
+    it MUST stay populated for HITL re-dispatch attribution to work.
+    Do not change the column or remove this kwarg without updating
+    app/src/app/api/chat/[thread_id]/message/route.ts:handleHitlResponse.
     """
     run_id = str(uuid.uuid4())
     pool = await get_pool()

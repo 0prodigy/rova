@@ -402,6 +402,27 @@ async def test_maybe_patch_out_max_pages_form_noop_when_absent(
     assert len(fake_pool.events) == events_before
 
 
+async def test_maybe_patch_out_max_pages_form_clears_data_awaiting(
+    fake_pool, ids
+):
+    """Even without the Form component (e.g. cleanup ran on a slightly
+    later spec), `data.awaiting` must be cleared so the telemetry +
+    renderer don't keep showing the prior HITL state."""
+    surface = await _make_surface(fake_pool, ids)
+    # Stamp data.awaiting WITHOUT the Form component (mimicking a
+    # cleanup that needs to run after a server-side state-only save).
+    await surface.set_data(
+        run_id=ids["run_id"],
+        data={"awaiting": "max_pages", "start_url": "https://example.com"},
+    )
+    await _maybe_patch_out_max_pages_form(surface, run_id=ids["run_id"])
+    # data.awaiting should now be gone.
+    assert "awaiting" not in surface.current_spec["data"]
+    # start_url preserved (the HITL form emit stamped it; we don't
+    # want to wipe context that subsequent skills may need).
+    assert surface.current_spec["data"]["start_url"] == "https://example.com"
+
+
 # ── HITL emit (Slice 2f / commit 3) ──────────────────────────────────────────
 
 

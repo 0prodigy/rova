@@ -91,11 +91,11 @@ Phases run in dependency order. No dates. Update each subsection after every shi
 - **Entry criteria:** Phase 1 exit criteria all checked.
 - **Exit criteria:**
   - [x] Real chat intake flow.
-  - [ ] Dynamic JSON-Schema forms (Primitive A) rendering against live HITL requests.
-  - [ ] One product dashboard live.
+  - [x] Dynamic JSON-Schema forms (Primitive A) rendering against live HITL requests.
+  - [x] One product dashboard live.
   - [ ] Supabase auth, single-user.
   - [x] Pre-pivot routes fully retired.
-- **Last update:** 2026-05-02 — Slice 2e — chat thread per (user, goal) with realtime + nudge → run dispatch stub; atomic ui-patch + chat-message helper in system/chat.py.
+- **Last update:** 2026-05-02 — Slice 2f — SEO Auditor on UI surface primitive (rerouted from CareerOps). Skills emit ui_set_data + ui_patch atomically with chat messages. HITL via Form component for max_pages clarification. Subprocess dispatch via /api/audits/run.
 
 ### Phase 3 — Landing + first sale
 

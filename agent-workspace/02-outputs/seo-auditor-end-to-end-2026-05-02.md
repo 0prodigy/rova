@@ -104,6 +104,18 @@ argparse contract verified above).
 
 ## Risk surfaces / engine gaps surfaced
 
+0. **HITL re-dispatch attribution bug** — fixed pre-tracker-tick.
+   First pass of the chat-route HITL handler keyed agent_runs lookup
+   on `goal_id`, but `system/run.py:open_run` doesn't write
+   agent_runs.goal_id (it left as NULL in the schema). Lookup would
+   have matched 0 rows, re-dispatch would have opened a parallel run
+   #2, and run #1 would sit in awaiting_human forever — DB cruft.
+   Caught by advisor pre-commit-5 review. Fix: switched lookup to
+   `.eq("thread_id", threadId)` (agent_runs.thread_id is text and
+   open_run writes the chat_thread.id into it). Comment in
+   system/run.py warns against changing the column without updating
+   the route. Fold-up landed in commit 5.
+
 1. **`agent_runs` lookup-by-thread_id is brittle** if the user has
    multiple parallel awaiting_human runs on the same thread (they
    shouldn't, in v1, but if a HITL emit retried mid-failure the

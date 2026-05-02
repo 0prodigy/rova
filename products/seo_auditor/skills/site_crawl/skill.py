@@ -468,28 +468,40 @@ async def _maybe_patch_out_max_pages_form(
 ) -> None:
     """If a HITL Form for max_pages clarification is still in the spec,
     remove it before kicking off the crawl. Skill is the single writer
-    in v1 — race-free."""
+    in v1 — race-free.
+
+    Also clears `data.awaiting` so the renderer + telemetry don't
+    keep showing 'awaiting max_pages' after the user has answered.
+    """
     spec = surface.current_spec
     components: dict[str, Any] = spec.get("components", {})
-    if _FORM_MAX_PAGES_ID not in components:
+    has_form = _FORM_MAX_PAGES_ID in components
+    has_awaiting = "awaiting" in spec.get("data", {})
+    if not has_form and not has_awaiting:
         return
-    root_children = (
-        components.get("a-root", {})
-        .get("props", {})
-        .get("children", [])
-    )
     ops: list[dict[str, Any]] = []
-    if _FORM_MAX_PAGES_ID in root_children:
-        idx = root_children.index(_FORM_MAX_PAGES_ID)
-        ops.append(
-            {
-                "op": "remove",
-                "path": f"/components/a-root/props/children/{idx}",
-            }
+    if has_form:
+        root_children = (
+            components.get("a-root", {})
+            .get("props", {})
+            .get("children", [])
         )
-    ops.append(
-        {"op": "remove", "path": f"/components/{_FORM_MAX_PAGES_ID}"}
-    )
+        if _FORM_MAX_PAGES_ID in root_children:
+            idx = root_children.index(_FORM_MAX_PAGES_ID)
+            ops.append(
+                {
+                    "op": "remove",
+                    "path": f"/components/a-root/props/children/{idx}",
+                }
+            )
+        ops.append(
+            {"op": "remove", "path": f"/components/{_FORM_MAX_PAGES_ID}"}
+        )
+    if has_awaiting:
+        next_data = {
+            k: v for k, v in spec.get("data", {}).items() if k != "awaiting"
+        }
+        ops.append({"op": "replace", "path": "/data", "value": next_data})
     try:
         await surface.patch(run_id=run_id, ops=ops)
     except Exception as exc:  # noqa: BLE001
