@@ -264,6 +264,13 @@ function LoginInner() {
           </div>
         </div>
 
+        {/* Back to home */}
+        <div className="text-center text-xs text-muted-foreground">
+          <Link href="/" className="hover:text-foreground underline underline-offset-4">
+            &larr; Back to home
+          </Link>
+        </div>
+
         {/* Legal footer */}
         <p className="text-center text-xs text-muted-foreground">
           By continuing, you agree to our{" "}

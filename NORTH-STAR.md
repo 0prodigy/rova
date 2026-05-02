@@ -99,14 +99,14 @@ Phases run in dependency order. No dates. Update each subsection after every shi
 
 ### Phase 3 — Landing + first sale
 
-- **Status:** in progress (Slice 1 — foundation shipped)
+- **Status:** in progress (Slice 2a — marketing landing + pricing shipped)
 - **Entry criteria:** Phase 2 exit criteria all checked.
 - **Exit criteria:**
-  - [ ] Marketing page + pricing live.
+  - [x] Marketing page + pricing live.
   - [ ] Payment (Razorpay or Stripe — both already in v2) wired end-to-end.
   - [ ] Basic analytics (PostHog or equivalent) live.
   - [ ] At least one product sold to a paying user.
-- **Last update:** 2026-05-02 — Slice 3-1 foundation: shared ui-primitives (12 components), dark-token sweep across app/src/app/** + ui-surface/** catalog, four-region shell on /g/[goal_id] (Sidebar + ChatRail + UiSurface + AgentContextRail + cmd-K). Build green, 139/139 tests pass. Foundation for parallel worktrees A/B/C.
+- **Last update:** 2026-05-02 — Slice 3-2a (Worktree A): marketing landing + pricing page. /(marketing)/* route group with NavBar, Hero (faux dashboard with MetricGrid/DataTable/Sparkline/Badge), Features (6 tiles), Products (SEO Auditor + CareerOps cards with sparklines), HowItWorks (3 numbered steps), PricingTeaser (3 plan cards — Free/Pro/Pro Annual, INR pricing, Pro highlighted), FAQ (7 items, native details accordion), Footer. /pricing dedicated page with full feature comparison table. /page.tsx rewired: anon renders MarketingLanding + NavBar + Footer inline; authed branch preserved verbatim (mint goal_id + chat_thread + ui_surface → redirect /g/<id>). Plan slugs and INR prices match existing /api/razorpay/checkout contract. Build green, lint clean. Slice 3-1 foundation: shared ui-primitives (12 components), dark-token sweep across app/src/app/** + ui-surface/** catalog, four-region shell on /g/[goal_id] (Sidebar + ChatRail + UiSurface + AgentContextRail + cmd-K). Build green, 139/139 tests pass. Foundation for parallel worktrees A/B/C.
 
 ### Phase 4+ — Add products
 

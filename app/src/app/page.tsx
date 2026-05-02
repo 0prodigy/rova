@@ -1,25 +1,20 @@
-// Phase 2 Slice 2f / commit 4 — `/` mints a fresh goal_id +
-// chat_thread + ui_surface (with the SEO Auditor starter), then
-// redirects authenticated users to /g/<goal_id> as the live working
-// surface. Anonymous users go to /login.
+// Phase 3 Slice 2a — anon/authed root split.
 //
-// Why mint here, not on /g/[goal_id]: we want every signed-in visit
-// to land on a fresh dashboard ready to receive a URL via chat. The
-// /g/[goal_id] page lazy-creates chat_thread and renders an Empty
-// surface placeholder, but it can't mint goal_id itself (it reads
-// goal_id from the route param). This is the canonical entry point.
+// Anon visitors see the marketing landing page (MarketingLanding).
+// Authenticated users get the existing mint+redirect flow to /g/<goal_id>.
 //
-// Idempotency: if the user reloads `/` we mint a new goal each time.
-// That's by design — `/` is "start a new audit". The historic
-// /audits list page still surfaces past runs.
-//
-// `force-dynamic` — cookies + server-side INSERTs.
+// The existing mint logic below is preserved VERBATIM from Phase 2 Slice 2f.
+// Only the anon branch changes: previously redirected to /login; now renders
+// the landing page inline (NavBar + MarketingLanding + Footer).
 
 import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { starter } from "@/lib/seo-auditor-starter";
+import { NavBar } from "@/components/marketing/NavBar";
+import { Footer } from "@/components/marketing/Footer";
+import { MarketingLanding } from "@/app/(marketing)/marketing-page";
 
 export const dynamic = "force-dynamic";
 
@@ -31,9 +26,25 @@ export default async function Home() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
+
+  // ── Anon branch: render marketing landing ──────────────────────────────
   if (!user) {
-    redirect("/login");
+    return (
+      <div
+        className="flex min-h-screen flex-col"
+        style={{ background: "var(--bg-0)" }}
+      >
+        <NavBar />
+        <main className="flex-1">
+          <MarketingLanding />
+        </main>
+        <Footer />
+      </div>
+    );
   }
+
+  // ── Authed branch: mint goal_id + chat_thread + ui_surface → redirect ──
+  // (Preserved verbatim from Phase 2 Slice 2f)
 
   const goalId = randomUUID();
 
