@@ -51,6 +51,7 @@ async def open_run(
     product: Product,
     user_id: str,
     goal: str,
+    thread_id: str | None = None,
 ) -> str:
     """
     Insert one `public.agent_runs` row in status='running'. Returns the
@@ -61,6 +62,10 @@ async def open_run(
     `auth.users.id`. Phase 2 Slice 2b removed the dev-user fallback; the
     caller must thread an authed user_id through (CLI scripts read
     ROVA_USER_ID env, app routes derive from the SSR Supabase session).
+
+    thread_id (Slice 2f) — optional. When supplied, written to
+    agent_runs.thread_id (text column). The chat-message API route
+    uses it to locate the awaiting_human run for HITL re-dispatch.
     """
     run_id = str(uuid.uuid4())
     pool = await get_pool()
@@ -68,21 +73,25 @@ async def open_run(
         await conn.execute(
             """
             INSERT INTO public.agent_runs (
-              id, user_id, goal_type, goal, status, product_surface
+              id, user_id, goal_type, goal, status, product_surface,
+              thread_id
             ) VALUES (
-              $1::uuid, $2::uuid, 'user_defined', $3, 'running', $4
+              $1::uuid, $2::uuid, 'user_defined', $3, 'running', $4,
+              $5
             )
             """,
             run_id,
             user_id,
             goal[:8000],
             product.slug,
+            thread_id,
         )
     logger.info(
         "system.run.opened",
         run_id=run_id,
         product=product.slug,
         user_id=user_id,
+        thread_id=thread_id,
     )
     return run_id
 

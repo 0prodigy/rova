@@ -51,6 +51,7 @@ _bootstrap_paths()
 
 from products.seo_auditor.product import PRODUCT  # noqa: E402
 from system.db import acquire, close_pool  # noqa: E402
+from system.run import close_run, open_run  # noqa: E402
 from system.skills import load_skill  # noqa: E402
 
 site_crawl_run = load_skill(PRODUCT, "site-crawl")
@@ -152,6 +153,22 @@ async def _cmd_plan(args: argparse.Namespace) -> int:
 async def _cmd_full(args: argparse.Namespace) -> int:
     user_id = _resolve_user_id(args)
     run_ctx = _optional_run_context(args)
+    # Slice 2f: open an agent_run on first dispatch so the chat-message
+    # API route's HITL re-dispatch path can find it via
+    # (thread_id, status='awaiting_human'). Caller (re-dispatch) passes
+    # --run-id to reuse the existing row; first dispatch omits it.
+    opened_here = False
+    if not run_ctx.get("run_id"):
+        opened_run_id = await open_run(
+            product=PRODUCT,
+            user_id=user_id,
+            goal=f"SEO audit for {args.start_url}",
+            thread_id=run_ctx.get("thread_id"),
+        )
+        run_ctx["run_id"] = opened_run_id
+        opened_here = True
+        print(f"[run] agent_run_id={opened_run_id}")
+
     crawl_inputs: dict[str, Any] = {
         "start_url": args.start_url,
         "max_pages": args.max_pages,
@@ -163,7 +180,9 @@ async def _cmd_full(args: argparse.Namespace) -> int:
     crawl_result = await site_crawl_run(crawl_inputs)
     if crawl_result.get("status") == "awaiting_human":
         # HITL gate fired — return now, the chat-message API route
-        # will re-dispatch when the user submits the Form.
+        # will re-dispatch when the user submits the Form. We do NOT
+        # close_run here — site_crawl flipped status to awaiting_human
+        # and the run resumes on next dispatch.
         print(
             f"[crawl] awaiting_human wait_reason={crawl_result.get('wait_reason')}"
         )
@@ -175,29 +194,39 @@ async def _cmd_full(args: argparse.Namespace) -> int:
     run_ctx = {**run_ctx, "audit_id": str(audit_id)}
     print(f"[crawl] audit_id={audit_id} pages_crawled={crawl_result['pages_crawled']}")
 
-    audit_inputs: dict[str, Any] = {
-        "audit_id": str(audit_id),
-        "user_id": user_id,
-        **run_ctx,
-    }
-    # on_page_audit doesn't take user_id today (it falls back to
-    # _NIL_UUID for llm_chat); pass user_id only when we have one so
-    # ui surface emission can fire.
-    audit_result = await on_page_audit_run(audit_inputs)
-    print(
-        f"[audit] pages_analyzed={audit_result['pages_analyzed']} "
-        f"findings_count={audit_result['findings_count']}"
-    )
+    try:
+        audit_inputs: dict[str, Any] = {
+            "audit_id": str(audit_id),
+            "user_id": user_id,
+            **run_ctx,
+        }
+        # on_page_audit doesn't take user_id today (it falls back to
+        # _NIL_UUID for llm_chat); pass user_id only when we have one so
+        # ui surface emission can fire.
+        audit_result = await on_page_audit_run(audit_inputs)
+        print(
+            f"[audit] pages_analyzed={audit_result['pages_analyzed']} "
+            f"findings_count={audit_result['findings_count']}"
+        )
 
-    plan_inputs: dict[str, Any] = {
-        "audit_id": str(audit_id),
-        "user_id": user_id,
-        **run_ctx,
-    }
-    plan_result = await action_plan_compile_run(plan_inputs)
-    print(f"[plan] actions_count={plan_result['actions_count']}")
-    print("\n--- Executive summary ---")
-    print(plan_result["summary"])
+        plan_inputs: dict[str, Any] = {
+            "audit_id": str(audit_id),
+            "user_id": user_id,
+            **run_ctx,
+        }
+        plan_result = await action_plan_compile_run(plan_inputs)
+        print(f"[plan] actions_count={plan_result['actions_count']}")
+        print("\n--- Executive summary ---")
+        print(plan_result["summary"])
+    except Exception as exc:
+        if opened_here:
+            try:
+                await close_run(run_ctx["run_id"], status="failed", error=str(exc))
+            except Exception:
+                pass
+        raise
+    if opened_here:
+        await close_run(run_ctx["run_id"], status="done")
     return 0
 
 
