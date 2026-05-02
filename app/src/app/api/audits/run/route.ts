@@ -29,6 +29,12 @@ import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { dispatchSeoAudit } from "@/lib/seo-audit-dispatch";
+import { checkRunGate } from "@/lib/run-gate";
+
+// Product slug — matches `agent_runs.product_surface` writes from
+// `system/run.py:open_run` (which reads `Product.slug` for SEO Auditor).
+// Must stay in lockstep with `products/seo_auditor/product.py:slug`.
+const SEO_AUDITOR_PRODUCT_SLUG = "seo-auditor";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -146,6 +152,29 @@ export async function POST(req: NextRequest) {
   }
   if (threadRes.data.goal_id !== goalId || threadRes.data.user_id !== user.id) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  }
+
+  // ── Plan-cap gate ───────────────────────────────────────────────────
+  // Slice 2g-billing/4. Mirror of system/billing.py:RunGate.check on the
+  // request path. On deny we return 402 with an upgrade pointer the
+  // client renders as "you've hit your plan cap; upgrade or wait until
+  // next period." The agent_runs row is opened inside the subprocess
+  // via system.run.open_run AFTER this route returns, so the count
+  // here is "runs already started this period" — which is the correct
+  // semantic. See app/src/lib/run-gate.ts for the parity contract.
+  const gate = await checkRunGate(supabase, user.id, SEO_AUDITOR_PRODUCT_SLUG);
+  if (gate.kind === "deny") {
+    return NextResponse.json(
+      {
+        error: gate.reason,
+        upgrade_url: "/settings#plans",
+        plan: gate.plan_slug,
+        runs_used: gate.runs_used,
+        run_cap: gate.run_cap,
+        period_start: gate.period_start,
+      },
+      { status: 402 },
+    );
   }
 
   let pid = 0;
