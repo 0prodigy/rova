@@ -87,26 +87,26 @@ Phases run in dependency order. No dates. Update each subsection after every shi
 
 ### Phase 2 — Frontend
 
-- **Status:** in progress
+- **Status:** done
 - **Entry criteria:** Phase 1 exit criteria all checked.
 - **Exit criteria:**
   - [x] Real chat intake flow.
   - [x] Dynamic JSON-Schema forms (Primitive A) rendering against live HITL requests.
   - [x] One product dashboard live.
-  - [ ] Supabase auth, single-user.
+  - [x] Multi-tenant auth + per-user RLS (covers all agent_*, ext_*, ui_*, chat_*, billing tables; verified via two-user RLS leak test in Slice 2b).
   - [x] Pre-pivot routes fully retired.
-- **Last update:** 2026-05-02 — Slice 2f — SEO Auditor on UI surface primitive (rerouted from CareerOps). Skills emit ui_set_data + ui_patch atomically with chat messages. HITL via Form component for max_pages clarification. Subprocess dispatch via /api/audits/run.
+- **Last update:** 2026-05-02 — Slice 2g-billing — Razorpay test-mode integration, /settings page, plan enforcement gate, login de-pivoted. Phase 2 closed.
 
 ### Phase 3 — Landing + first sale
 
-- **Status:** not started
+- **Status:** in progress (entry criteria met)
 - **Entry criteria:** Phase 2 exit criteria all checked.
 - **Exit criteria:**
   - [ ] Marketing page + pricing live.
   - [ ] Payment (Razorpay or Stripe — both already in v2) wired end-to-end.
   - [ ] Basic analytics (PostHog or equivalent) live.
   - [ ] At least one product sold to a paying user.
-- **Last update:** 2026-05-01 — not started.
+- **Last update:** 2026-05-02 — Phase 2 closed; entering Phase 3. Razorpay billing skeleton (TEST mode), /settings, plan-enforcement gate live; remaining Phase 3 items: marketing/pricing, analytics, first sale.
 
 ### Phase 4+ — Add products
 
