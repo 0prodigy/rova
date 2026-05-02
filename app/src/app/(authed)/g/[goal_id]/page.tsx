@@ -28,9 +28,9 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
-import { SurfaceLive } from "@/components/ui-surface/SurfaceLive";
 import type { SurfaceSpec } from "@/components/ui-surface/types";
 import { ChatRail } from "./chat-rail";
+import { SurfaceWithActions } from "./surface-with-actions";
 import type { ChatMessageRow } from "./useChatRealtime";
 
 export const dynamic = "force-dynamic";
@@ -157,8 +157,9 @@ export default async function GoalSurfacePage({ params }: Props) {
           aria-label="Agent surface"
         >
           {surface ? (
-            <SurfaceLive
+            <SurfaceWithActions
               surfaceId={surface.id}
+              threadId={thread.id}
               initialSpec={surface.current_spec}
             />
           ) : (

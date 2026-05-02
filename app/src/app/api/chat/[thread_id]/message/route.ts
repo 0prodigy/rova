@@ -1,11 +1,25 @@
-// Phase 2 Slice 2e / commit 3 — POST /api/chat/[thread_id]/message
+// Phase 2 Slice 2f / commit 3 — POST /api/chat/[thread_id]/message
 //
 // Auth-gated message-post endpoint backing the chat rail at
-// /g/[goal_id]. Inserts the user's message into `public.chat_message`,
-// then immediately inserts a stubbed agent acknowledgement so the rail
-// shows feedback without waiting on a runtime that doesn't exist yet
-// (the actual run dispatch + ui_* emissions land in Slice 2f when the
-// CareerOps skill is refactored onto the engine primitive).
+// /g/[goal_id]. Two paths now:
+//
+//  1. HITL response — body carries
+//     `tool_call: {name: 'hitl_response', args: {form, value}}`. We
+//     insert the user message (with tool_call recorded), look up the
+//     awaiting-human agent_run for this thread's user/goal, and
+//     re-dispatch scripts/seo-audit.py with the user's chosen
+//     max_pages + the existing audit_id from the surface's data
+//     section. The agent emits ui_* / chat acks as the crawl runs.
+//
+//  2. Free-text URL — body has just `content`. We classify: if it
+//     contains a URL, fire the SEO audit with `--ask-max-pages` so
+//     the agent emits a max_pages Form before crawling. Anything
+//     else returns a stub ack ("I can audit a website if you paste
+//     a URL.") — full chat-driven re-routing is Phase 2.5.
+//
+// The chat ack the agent posts via system.chat.post_agent_message
+// arrives via Realtime; the rail renders it in lock-step with the
+// surface patch.
 //
 // Auth flow:
 //   1. SSR client reads the user's session JWT from cookies.
@@ -26,6 +40,7 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
+import { dispatchSeoAudit } from "@/lib/seo-audit-dispatch";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -63,7 +78,10 @@ export async function POST(req: NextRequest, ctx: Params) {
     );
   }
 
-  let body: { content?: unknown };
+  let body: {
+    content?: unknown;
+    tool_call?: { name?: unknown; args?: unknown } | null;
+  };
   try {
     body = await req.json();
   } catch {
@@ -85,6 +103,22 @@ export async function POST(req: NextRequest, ctx: Params) {
       { status: 400 },
     );
   }
+
+  // Slice 2f: tool_call.name === 'hitl_response' marks the user's
+  // submission of an agent-emitted Form. Validate the shape early so
+  // a malformed payload doesn't slip through to dispatch.
+  let toolCall: { name: string; args: Record<string, unknown> } | null = null;
+  if (body.tool_call && typeof body.tool_call === "object") {
+    const tc = body.tool_call as { name?: unknown; args?: unknown };
+    if (typeof tc.name === "string") {
+      const args =
+        tc.args && typeof tc.args === "object" && !Array.isArray(tc.args)
+          ? (tc.args as Record<string, unknown>)
+          : {};
+      toolCall = { name: tc.name, args };
+    }
+  }
+  const isHitlResponse = toolCall?.name === "hitl_response";
 
   const cookieStore = await cookies();
   const supabase = createClient(cookieStore);
@@ -129,6 +163,7 @@ export async function POST(req: NextRequest, ctx: Params) {
       thread_id,
       role: "user",
       content,
+      tool_call: toolCall, // null for free-text; populated for HITL submits
     })
     .select(
       "id, thread_id, role, content, tool_call, surface_event_id, run_id, created_at",
@@ -143,58 +178,257 @@ export async function POST(req: NextRequest, ctx: Params) {
     );
   }
 
-  // TODO(slice-2f): dispatch an agent run here.
-  //
-  // Once Slice 2f refactors CareerOps onto the engine primitive,
-  // this is where we enqueue the run with the user's nudge text as
-  // additional context. The run will (a) call ui_set_data /
-  // ui_patch via system/ui.py to populate the surface, and (b) post
-  // its own chat replies via system/chat.post_agent_message — when
-  // the agent's `ui_*` tool call is paired with a chat reply, both
-  // land in ONE database transaction (atomicity rule, exercised by
-  // _persist_mutation's chat_message_kwargs).
-  //
-  // For Slice 2e we just stub the dispatch with a static
-  // acknowledgement so the rail shows feedback. The shape of the
-  // real call is roughly:
-  //
-  //   await dispatchRun({
-  //     user_id: user.id,
-  //     goal_id: threadRes.data.goal_id,
-  //     product: <derived from goal/thread>,
-  //     thread_id,
-  //     nudge: content,
-  //   });
-  //
-  // The runtime path (system/run.py + the Python subprocess shape
-  // already used by /api/career-ops/run/route.ts) is the model.
+  // ── HITL-submit branch ────────────────────────────────────────────
+  if (isHitlResponse && toolCall) {
+    return await handleHitlResponse({
+      threadId: thread_id,
+      userId: user.id,
+      goalId: threadRes.data.goal_id,
+      toolCall,
+      userMessage: userInsert.data,
+      supabase,
+    });
+  }
 
+  // ── Free-text branch ──────────────────────────────────────────────
+  const url = extractFirstUrl(content);
+  if (url) {
+    return await handleFreeTextUrl({
+      threadId: thread_id,
+      userId: user.id,
+      goalId: threadRes.data.goal_id,
+      startUrl: url,
+      userMessage: userInsert.data,
+      supabase,
+    });
+  }
+
+  // Non-URL chat: short ack so the rail shows feedback. Full
+  // chat-driven product routing is Phase 2.5.
   const agentInsert = await supabase
     .from("chat_message")
     .insert({
       thread_id,
       role: "agent",
-      content: "Got it — running...",
+      content:
+        "I can audit a website if you paste a URL. Try `audit https://example.com`.",
     })
     .select(
       "id, thread_id, role, content, tool_call, surface_event_id, run_id, created_at",
     )
     .single<ChatMessageRow>();
   if (agentInsert.error || !agentInsert.data) {
-    // Don't fail the request — the user message is already in the DB.
-    // Surface the partial in logs; the rail just won't see the stub
-    // ack but the realtime echo of the user message will still arrive.
+    console.warn(
+      "[chat] agent ack insert failed:",
+      agentInsert.error?.message,
+    );
+    return NextResponse.json({ user_message: userInsert.data });
+  }
+  return NextResponse.json({
+    user_message: userInsert.data,
+    agent_message: agentInsert.data,
+  });
+}
+
+// ── HITL-submit handler ────────────────────────────────────────────────
+//
+// Reads the awaiting_human agent_run for (user, goal) + the surface
+// data section (start_url + audit_id stamped by site_crawl when it
+// emitted the Form). Re-dispatches scripts/seo-audit.py with the
+// user's chosen max_pages + the existing audit_id so the skill
+// resumes the same audits row instead of creating a new one.
+
+type ToolCall = { name: string; args: Record<string, unknown> };
+type SupabaseSSR = ReturnType<typeof createClient>;
+
+async function handleHitlResponse(args: {
+  threadId: string;
+  userId: string;
+  goalId: string;
+  toolCall: ToolCall;
+  userMessage: ChatMessageRow;
+  supabase: SupabaseSSR;
+}): Promise<NextResponse> {
+  const { threadId, userId, goalId, toolCall, userMessage, supabase } = args;
+  const formName = toolCall.args.form;
+  const value = toolCall.args.value;
+  if (formName !== "max_pages_update" || !value || typeof value !== "object") {
+    return NextResponse.json(
+      {
+        error: `unsupported HITL form: ${typeof formName === "string" ? formName : "<unknown>"}`,
+      },
+      { status: 400 },
+    );
+  }
+  const maxPagesRaw = (value as Record<string, unknown>).max_pages;
+  const maxPages =
+    typeof maxPagesRaw === "number" && Number.isFinite(maxPagesRaw)
+      ? Math.max(1, Math.min(200, Math.floor(maxPagesRaw)))
+      : null;
+  if (maxPages === null) {
+    return NextResponse.json(
+      { error: "hitl_response.args.value.max_pages must be a positive integer" },
+      { status: 400 },
+    );
+  }
+
+  // Fetch the surface for this goal so we can recover start_url +
+  // audit_id stamped during the Form emission.
+  const surfaceRes = await supabase
+    .from("ui_surface")
+    .select("id, current_spec")
+    .eq("goal_id", goalId)
+    .maybeSingle<{ id: string; current_spec: { data?: Record<string, unknown> } }>();
+  if (surfaceRes.error || !surfaceRes.data) {
+    return NextResponse.json(
+      {
+        error: `surface lookup failed: ${surfaceRes.error?.message ?? "not found"}`,
+      },
+      { status: 500 },
+    );
+  }
+  const surfaceData = surfaceRes.data.current_spec.data ?? {};
+  const startUrl =
+    typeof surfaceData.start_url === "string" && surfaceData.start_url.length > 0
+      ? surfaceData.start_url
+      : null;
+  if (!startUrl) {
+    return NextResponse.json(
+      { error: "surface data missing start_url; HITL submit cannot resume" },
+      { status: 409 },
+    );
+  }
+  const auditId =
+    typeof surfaceData.audit_id === "string" && surfaceData.audit_id.length > 0
+      ? surfaceData.audit_id
+      : undefined;
+
+  // Locate the awaiting-human run for this goal so we can attribute
+  // the re-dispatch to it (run_id rides into ui_surface_event +
+  // chat_message). RLS gates per-user — the row is the caller's.
+  const runRes = await supabase
+    .from("agent_runs")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("goal_id", goalId)
+    .eq("status", "awaiting_human")
+    .order("started_at", { ascending: false })
+    .limit(1)
+    .maybeSingle<{ id: string }>();
+  if (runRes.error) {
+    console.warn("[chat] awaiting_human run lookup failed:", runRes.error.message);
+  }
+  const runId = runRes.data?.id;
+
+  // Fire the re-dispatch. Detached subprocess; route returns now.
+  let pid = 0;
+  try {
+    const dr = dispatchSeoAudit({
+      userId,
+      goalId,
+      threadId,
+      startUrl,
+      maxPages,
+      auditId,
+      runId,
+      askMaxPages: false,
+    });
+    pid = dr.pid;
+  } catch (exc) {
+    console.error("[chat] re-dispatch threw:", exc);
+    return NextResponse.json(
+      { error: "re-dispatch failed (see server logs)" },
+      { status: 500 },
+    );
+  }
+
+  return NextResponse.json({
+    user_message: userMessage,
+    dispatched: { pid, max_pages: maxPages, audit_id: auditId ?? null },
+  });
+}
+
+// ── Free-text URL handler (first-time crawl) ──────────────────────────
+//
+// Fires scripts/seo-audit.py with --ask-max-pages so the agent's
+// first action is to emit a max_pages Form into the surface (HITL
+// gate). The user picks 5/25/100 → re-enters the route via
+// handleHitlResponse → re-dispatch crawls.
+//
+// The ack chat message ("Auditing https://...") is inserted here so
+// the rail shows immediate feedback; the agent's ui_* + chat acks
+// land via Realtime as it runs.
+
+async function handleFreeTextUrl(args: {
+  threadId: string;
+  userId: string;
+  goalId: string;
+  startUrl: string;
+  userMessage: ChatMessageRow;
+  supabase: SupabaseSSR;
+}): Promise<NextResponse> {
+  const { threadId, userId, goalId, startUrl, userMessage, supabase } = args;
+
+  let pid = 0;
+  try {
+    const dr = dispatchSeoAudit({
+      userId,
+      goalId,
+      threadId,
+      startUrl,
+      askMaxPages: true,
+    });
+    pid = dr.pid;
+  } catch (exc) {
+    console.error("[chat] dispatch threw:", exc);
+    return NextResponse.json(
+      { error: "dispatch failed (see server logs)" },
+      { status: 500 },
+    );
+  }
+
+  const agentInsert = await supabase
+    .from("chat_message")
+    .insert({
+      thread_id: threadId,
+      role: "agent",
+      content: `Got it — auditing ${startUrl}.`,
+    })
+    .select(
+      "id, thread_id, role, content, tool_call, surface_event_id, run_id, created_at",
+    )
+    .single<ChatMessageRow>();
+  if (agentInsert.error || !agentInsert.data) {
     console.warn(
       "[chat] agent ack insert failed:",
       agentInsert.error?.message,
     );
     return NextResponse.json({
-      user_message: userInsert.data,
+      user_message: userMessage,
+      dispatched: { pid, start_url: startUrl },
     });
   }
-
   return NextResponse.json({
-    user_message: userInsert.data,
+    user_message: userMessage,
     agent_message: agentInsert.data,
+    dispatched: { pid, start_url: startUrl },
   });
+}
+
+// Cheap URL extraction. Looks for the first http(s) token in the
+// message text. Covers "audit https://example.com", "https://x.com",
+// and "check https://blog.example.com please". Misses bare-domain
+// "example.com" — that's intentional; treating bare domains as URLs
+// makes false positives easy.
+//
+// Exported for vitest.
+export function extractFirstUrl(content: string): string | null {
+  const m = /https?:\/\/[^\s<>"'`]+/i.exec(content);
+  if (!m) return null;
+  // Trim trailing punctuation that looks like prose tail.
+  let url = m[0];
+  while (url.length > 8 && /[.,;:!?)\]}>]$/.test(url)) {
+    url = url.slice(0, -1);
+  }
+  return url;
 }

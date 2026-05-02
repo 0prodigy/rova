@@ -48,8 +48,10 @@ from products.seo_auditor.skills.on_page_audit.skill import (
 )
 from products.seo_auditor.skills.site_crawl.skill import (
     _FORM_MAX_PAGES_ID,
+    _MAX_PAGES_FORM_PROMPT,
     _STATUS_CRAWL_DONE_ID,
     _emit_crawl_complete,
+    _emit_max_pages_form,
     _maybe_patch_out_max_pages_form,
 )
 
@@ -398,6 +400,103 @@ async def test_maybe_patch_out_max_pages_form_noop_when_absent(
     await _maybe_patch_out_max_pages_form(surface, run_id=ids["run_id"])
     # No new events when there's no form to remove.
     assert len(fake_pool.events) == events_before
+
+
+# ── HITL emit (Slice 2f / commit 3) ──────────────────────────────────────────
+
+
+async def test_emit_max_pages_form_creates_form_and_chat_question(
+    fake_pool, ids
+):
+    """First-time HITL emit must:
+      - materialise the surface (using load_starter under the hood)
+      - patch a Form component referencing the max_pages JSON Schema
+      - patch the form id into root.children
+      - stamp data.start_url + data.awaiting='max_pages' so the chat
+        route can recover context on submit
+      - pair an "ask the user" chat message in the same tx
+    """
+    start_url = "https://example.com"
+    await _emit_max_pages_form(
+        user_id=ids["user_id"],
+        goal_id=ids["goal_id"],
+        thread_id=ids["thread_id"],
+        run_id=ids["run_id"],
+        start_url=start_url,
+    )
+    # Re-load the surface so we're asserting persisted state, not the
+    # in-memory copy of any helper.
+    surface = await UISurface.get_or_create(
+        user_id=ids["user_id"],
+        goal_id=ids["goal_id"],
+        product="seo-auditor",
+        starter=None,
+    )
+    spec = surface.current_spec
+    assert _FORM_MAX_PAGES_ID in spec["components"]
+    form = spec["components"][_FORM_MAX_PAGES_ID]
+    assert form["type"] == "Form"
+    # Form schema picks 5 / 25 / 100 (the architect plan's enum).
+    schema = form["props"]["schema"]
+    assert schema["properties"]["max_pages"]["enum"] == [5, 25, 100]
+    assert schema["required"] == ["max_pages"]
+    # ActionRef is agent_message with the recognized prompt prefix.
+    submit = form["props"]["submit"]
+    assert submit["kind"] == "agent_message"
+    assert submit["prompt"] == _MAX_PAGES_FORM_PROMPT
+    # Form is referenced under root.children so the renderer walks it.
+    root_children = spec["components"]["a-root"]["props"]["children"]
+    assert _FORM_MAX_PAGES_ID in root_children
+    # Surface data carries start_url so the chat route can resume.
+    assert spec["data"]["start_url"] == start_url
+    assert spec["data"]["awaiting"] == "max_pages"
+    # Chat message paired atomically.
+    assert len(fake_pool.chat_messages) == 1
+    msg = fake_pool.chat_messages[0]
+    assert msg["thread_id"] == ids["thread_id"]
+    assert "How many pages" in (msg["content"] or "")
+    # surface_event_id links chat to spec patch.
+    last_evt = fake_pool.events[-1]
+    assert msg["surface_event_id"] == last_evt["id"]
+
+
+async def test_emit_max_pages_form_idempotent_when_form_already_exists(
+    fake_pool, ids
+):
+    """If the route fires a duplicate dispatch (network retry, etc.),
+    a second _emit_max_pages_form must not double-add the Form. We do
+    re-emit the chat ack so the user sees the question again."""
+    start_url = "https://example.com"
+    await _emit_max_pages_form(
+        user_id=ids["user_id"],
+        goal_id=ids["goal_id"],
+        thread_id=ids["thread_id"],
+        run_id=ids["run_id"],
+        start_url=start_url,
+    )
+    chat_count_before = len(fake_pool.chat_messages)
+    children_count_before = len(
+        # Read from the persisted surface row (not the in-memory copy
+        # held by the helper, since the helper exits after one call).
+        list(fake_pool.surfaces.values())[0]["current_spec"]["components"][
+            "a-root"
+        ]["props"]["children"]
+    )
+    # Second emit.
+    await _emit_max_pages_form(
+        user_id=ids["user_id"],
+        goal_id=ids["goal_id"],
+        thread_id=ids["thread_id"],
+        run_id=ids["run_id"],
+        start_url=start_url,
+    )
+    surface = list(fake_pool.surfaces.values())[0]
+    children_count_after = len(
+        surface["current_spec"]["components"]["a-root"]["props"]["children"]
+    )
+    assert children_count_after == children_count_before  # no double-add
+    # One additional chat message (re-prompt).
+    assert len(fake_pool.chat_messages) == chat_count_before + 1
 
 
 # ── on_page_audit emissions ──────────────────────────────────────────────────

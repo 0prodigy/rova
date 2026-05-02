@@ -63,16 +63,19 @@ action_plan_compile_run = load_skill(PRODUCT, "action-plan-compile")
 
 async def _cmd_crawl(args: argparse.Namespace) -> int:
     user_id = _resolve_user_id(args)
-    result = await site_crawl_run(
-        {
-            "start_url": args.start_url,
-            "max_pages": args.max_pages,
-            "user_id": user_id,
-            **_optional_run_context(args),
-        }
-    )
+    inputs: dict[str, Any] = {
+        "start_url": args.start_url,
+        "max_pages": args.max_pages,
+        "user_id": user_id,
+        **_optional_run_context(args),
+    }
+    if getattr(args, "ask_max_pages", False):
+        inputs["ask_max_pages"] = True
+    result = await site_crawl_run(inputs)
     print(f"audit_id={result['audit_id']}")
     print(f"pages_crawled={result['pages_crawled']}")
+    if result.get("status") == "awaiting_human":
+        print(f"status=awaiting_human wait_reason={result.get('wait_reason')}")
     return 0
 
 
@@ -155,7 +158,16 @@ async def _cmd_full(args: argparse.Namespace) -> int:
         "user_id": user_id,
         **run_ctx,
     }
+    if getattr(args, "ask_max_pages", False):
+        crawl_inputs["ask_max_pages"] = True
     crawl_result = await site_crawl_run(crawl_inputs)
+    if crawl_result.get("status") == "awaiting_human":
+        # HITL gate fired — return now, the chat-message API route
+        # will re-dispatch when the user submits the Form.
+        print(
+            f"[crawl] awaiting_human wait_reason={crawl_result.get('wait_reason')}"
+        )
+        return 0
     audit_id = crawl_result["audit_id"]
     # Re-dispatch path: subsequent skills must reuse the audit_id we
     # just resumed/created. Even on the first-time path (no inputs
@@ -206,6 +218,7 @@ def _add_run_context_flags(
     parser: argparse.ArgumentParser,
     *,
     exclude: tuple[str, ...] = (),
+    include_ask_max_pages: bool = False,
 ) -> None:
     """Slice 2f: shared `--goal-id`/`--thread-id`/`--run-id`/`--audit-id`
     flags. The /api/audits/run subprocess invocation passes these so
@@ -248,6 +261,17 @@ def _add_run_context_flags(
                  "site-crawl reuses the row instead of INSERTing a new "
                  "one (HITL re-dispatch path).",
         )
+    if include_ask_max_pages:
+        parser.add_argument(
+            "--ask-max-pages",
+            dest="ask_max_pages",
+            action="store_true",
+            default=False,
+            help="HITL gate: emit a Form into the surface asking the "
+                 "user to pick max_pages (5/25/100); set agent_runs to "
+                 "'awaiting_human' and return early. Only meaningful "
+                 "when --goal-id and --thread-id are also set.",
+        )
 
 
 # ── Dispatcher ───────────────────────────────────────────────────────────────
@@ -276,7 +300,7 @@ def main() -> int:
         help="public.profiles.id of the caller (multi-tenant; required). "
              "Falls back to ROVA_USER_ID env if unset.",
     )
-    _add_run_context_flags(p_crawl)
+    _add_run_context_flags(p_crawl, include_ask_max_pages=True)
     p_crawl.set_defaults(func=_cmd_crawl)
 
     p_audit = subparsers.add_parser(
@@ -315,7 +339,7 @@ def main() -> int:
         help="public.profiles.id of the caller (multi-tenant; required). "
              "Falls back to ROVA_USER_ID env if unset.",
     )
-    _add_run_context_flags(p_full)
+    _add_run_context_flags(p_full, include_ask_max_pages=True)
     p_full.set_defaults(func=_cmd_full)
 
     args = parser.parse_args()

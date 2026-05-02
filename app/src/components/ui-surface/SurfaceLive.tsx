@@ -23,13 +23,20 @@ import type { OnActionHandler, SurfaceSpec } from "./types";
 type Props = {
   surfaceId: string;
   initialSpec: SurfaceSpec;
+  // Slice 2f addition: optional handler for Form submits / Action
+  // clicks / Empty.action fires. The renderer (Surface.tsx) was
+  // already prop-shaped to receive one; SurfaceLive previously
+  // hard-coded a console.log noop. The /g/[goal_id] page now
+  // passes a handler that POSTs to /api/chat/[thread_id]/message
+  // so HITL Form submits drive run re-dispatch.
+  onAction?: OnActionHandler;
 };
 
 const noopAction: OnActionHandler = (ref) => {
   console.log("[ui-surface] action fired (stub):", ref);
 };
 
-export function SurfaceLive({ surfaceId, initialSpec }: Props) {
+export function SurfaceLive({ surfaceId, initialSpec, onAction }: Props) {
   const [spec, setSpec] = React.useState<SurfaceSpec>(initialSpec);
 
   // Ref so the realtime hook reads the latest version without
@@ -74,7 +81,7 @@ export function SurfaceLive({ surfaceId, initialSpec }: Props) {
 
   useSurfaceRealtime(surfaceId, applyBatch, versionRef, refetch);
 
-  return <Surface spec={spec} onAction={noopAction} />;
+  return <Surface spec={spec} onAction={onAction ?? noopAction} />;
 }
 
 function applyEvent(spec: SurfaceSpec, evt: SurfaceEvent): SurfaceSpec {

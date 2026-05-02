@@ -115,6 +115,42 @@ async def run(inputs: dict[str, Any]) -> dict[str, Any]:
     goal_id: str | None = inputs.get("goal_id")
     thread_id: str | None = inputs.get("thread_id")
     agent_run_id: str | None = inputs.get("run_id")
+    ask_max_pages: bool = bool(inputs.get("ask_max_pages", False))
+
+    # Slice 2f HITL gate. When the dispatch route can't infer max_pages
+    # (e.g. user typed only "audit https://example.com" with no count),
+    # /api/audits/run sets ask_max_pages=True. Site_crawl materialises
+    # the surface, patches in a Form for the user to pick, flips the
+    # agent_run to awaiting_human, and returns early. The chat-message
+    # route detects the user's HITL response and re-dispatches with
+    # max_pages set + ask_max_pages=False + the existing audit_id —
+    # this time the skill takes the resume path and crawls.
+    if ask_max_pages and goal_id and thread_id:
+        await _emit_max_pages_form(
+            user_id=user_id,
+            goal_id=goal_id,
+            thread_id=thread_id,
+            run_id=agent_run_id,
+            start_url=start_url,
+        )
+        if agent_run_id:
+            await _mark_run_awaiting_human(
+                run_id=agent_run_id,
+                wait_ref="hitl:max_pages",
+            )
+        logger.info(
+            "site_crawl.hitl_emitted",
+            run_id=agent_run_id,
+            goal_id=goal_id,
+            thread_id=thread_id,
+            start_url=start_url,
+        )
+        return {
+            "audit_id": "",
+            "pages_crawled": 0,
+            "status": "awaiting_human",
+            "wait_reason": "hitl:max_pages",
+        }
 
     if audit_id_in:
         audit_id = audit_id_in
@@ -460,4 +496,146 @@ async def _maybe_patch_out_max_pages_form(
         logger.warning(
             "site_crawl.form_cleanup_failed",
             error=str(exc),
+        )
+
+
+# ── HITL primitive A: max_pages clarification (Slice 2f commit 3) ────────────
+
+
+# JSON Schema for the Form. Three-option enum ([5, 25, 100]) so the
+# user can pick scale without typing — picker UX in @rjsf/core. Default
+# is 25 which is the sweet spot for a small-site audit demo.
+_MAX_PAGES_FORM_SCHEMA: dict[str, Any] = {
+    "title": "How many pages should I audit?",
+    "type": "object",
+    "required": ["max_pages"],
+    "properties": {
+        "max_pages": {
+            "title": "Pages to audit",
+            "type": "integer",
+            "enum": [5, 25, 100],
+            "default": 25,
+        }
+    },
+}
+
+_MAX_PAGES_FORM_PROMPT = "max-pages-update"
+
+
+async def _emit_max_pages_form(
+    *,
+    user_id: str,
+    goal_id: str,
+    thread_id: str,
+    run_id: str | None,
+    start_url: str,
+) -> None:
+    """Patch a Form into the surface asking the user to pick max_pages.
+
+    Submit posts an agent_message ActionRef carrying ``max-pages-update``
+    as the prompt prefix; the page-level onAction handler in
+    /g/[goal_id]/page.tsx repackages this into a chat POST with
+    ``tool_call: {name: 'hitl_response', args: {form: 'max_pages_update', value: <formData>}}``
+    so the chat-message API route can detect the HITL submit and
+    re-dispatch /api/audits/run with max_pages set.
+
+    Paired with a chat message ("How many pages should I audit?") so
+    the user sees both the form and the question; one DB tx via
+    chat_message_kwargs.
+    """
+    from system.starters import load_starter
+
+    surface = await UISurface.get_or_create(
+        user_id=user_id,
+        goal_id=goal_id,
+        product=PRODUCT.slug,
+        starter=load_starter(PRODUCT.slug),
+    )
+    spec = surface.current_spec
+    components = spec.get("components", {})
+    if _FORM_MAX_PAGES_ID in components:
+        # Form already pending. Just refresh chat ack so the user sees
+        # the question again (idempotent re-emit on duplicate dispatch).
+        await surface.set_data(
+            run_id=run_id,
+            data=spec.get("data", {}),
+            chat_message_kwargs={
+                "thread_id": thread_id,
+                "content": (
+                    f"How many pages should I audit on {start_url}? "
+                    "Pick 5, 25, or 100 in the form on the left."
+                ),
+                "run_id": run_id,
+            },
+        )
+        return
+    ops = [
+        {
+            "op": "add",
+            "path": f"/components/{_FORM_MAX_PAGES_ID}",
+            "value": {
+                "type": "Form",
+                "props": {
+                    "schema": _MAX_PAGES_FORM_SCHEMA,
+                    "submit": {
+                        "kind": "agent_message",
+                        "prompt": _MAX_PAGES_FORM_PROMPT,
+                    },
+                },
+            },
+        },
+        {
+            "op": "add",
+            "path": "/components/a-root/props/children/-",
+            "value": _FORM_MAX_PAGES_ID,
+        },
+        # Stamp the start_url into data so the chat-message route can
+        # read it on the HITL response (we don't want to round-trip
+        # through agent_runs.state — the surface IS the durable
+        # context for this prompt).
+        {
+            "op": "replace",
+            "path": "/data",
+            "value": {
+                **spec.get("data", {}),
+                "start_url": start_url,
+                "awaiting": "max_pages",
+            },
+        },
+    ]
+    await surface.patch(
+        run_id=run_id,
+        ops=ops,
+        chat_message_kwargs={
+            "thread_id": thread_id,
+            "content": (
+                f"How many pages should I audit on {start_url}? "
+                "Pick 5, 25, or 100 in the form on the left."
+            ),
+            "run_id": run_id,
+        },
+    )
+
+
+async def _mark_run_awaiting_human(*, run_id: str, wait_ref: str) -> None:
+    """Flip agent_runs.status to 'awaiting_human' with a wait_ref
+    carrying the HITL kind. The chat-message API route uses this to
+    locate the resumable run when the user submits the Form.
+
+    Uses the already-existing 'awaiting_human' enum value (migration
+    001 baseline; do NOT use 'awaiting_input' — not in the enum)."""
+    from system.db import get_pool
+
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        await conn.execute(
+            """
+            UPDATE public.agent_runs
+               SET status = 'awaiting_human'::agent_run_status,
+                   wait_ref = $2,
+                   updated_at = now()
+             WHERE id = $1::uuid
+            """,
+            run_id,
+            wait_ref,
         )
