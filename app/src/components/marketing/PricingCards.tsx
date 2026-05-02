@@ -156,16 +156,14 @@ function PlanCard({ plan }: { plan: Plan }) {
   );
 }
 
-type Props = {
-  /** If true, show all plans; if false, show only the default set */
-  showAll?: boolean;
-};
-
-export function PricingCards({ showAll = false }: Props) {
-  const plans = showAll ? PLANS : PLANS;
+// showAll is reserved for a future weekly-plan expansion; currently
+// all three plans (Free, Pro Monthly, Pro Annual) render in every context.
+// Weekly ₹399 is intentionally omitted from the self-serve UI — it is
+// only surfaced inside /settings via the agent's Action component.
+export function PricingCards({ showAll: _showAll = false }: { showAll?: boolean }) {
   return (
     <div className="grid gap-4 md:grid-cols-3">
-      {plans.map((p) => (
+      {PLANS.map((p) => (
         <PlanCard key={p.slug} plan={p} />
       ))}
     </div>
