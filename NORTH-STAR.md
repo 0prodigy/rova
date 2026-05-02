@@ -99,14 +99,14 @@ Phases run in dependency order. No dates. Update each subsection after every shi
 
 ### Phase 3 — Landing + first sale
 
-- **Status:** in progress (Slice 2a — marketing landing + pricing shipped)
+- **Status:** in progress (Slices 3-1 foundation + 3-2a landing + 3-2b SEO surface shipped)
 - **Entry criteria:** Phase 2 exit criteria all checked.
 - **Exit criteria:**
   - [x] Marketing page + pricing live.
   - [ ] Payment (Razorpay or Stripe — both already in v2) wired end-to-end.
   - [ ] Basic analytics (PostHog or equivalent) live.
   - [ ] At least one product sold to a paying user.
-- **Last update:** 2026-05-02 — Slice 3-2a (Worktree A): marketing landing + pricing page. /(marketing)/* route group with NavBar, Hero (faux dashboard with MetricGrid/DataTable/Sparkline/Badge), Features (6 tiles), Products (SEO Auditor + CareerOps cards with sparklines), HowItWorks (3 numbered steps), PricingTeaser (3 plan cards — Free/Pro/Pro Annual, INR pricing, Pro highlighted), FAQ (7 items, native details accordion), Footer. /pricing dedicated page with full feature comparison table. /page.tsx rewired: anon renders MarketingLanding + NavBar + Footer inline; authed branch preserved verbatim (mint goal_id + chat_thread + ui_surface → redirect /g/<id>). Plan slugs and INR prices match existing /api/razorpay/checkout contract. Build green, lint clean. Slice 3-1 foundation: shared ui-primitives (12 components), dark-token sweep across app/src/app/** + ui-surface/** catalog, four-region shell on /g/[goal_id] (Sidebar + ChatRail + UiSurface + AgentContextRail + cmd-K). Build green, 139/139 tests pass. Foundation for parallel worktrees A/B/C.
+- **Last update:** 2026-05-02 — Phase 3 launch sprint, three parallel worktrees on top of foundation. Slice 3-1 foundation: shared ui-primitives (Sparkline/MetricGrid/DataTable/Drawer/Diff/Badge/Sidebar/ProductSwitcher/CommandBar/RunTimeline/HitlGate/TokenMeter), dark-token sweep across app/src/app/** + ui-surface/**, four-region shell on /(authed)/g/[goal_id] (Sidebar + ChatRail + UiSurface + AgentContextRail with cmd-K mounted). Slice 3-2a landing (Worktree A): /(marketing)/* route group — NavBar, Hero (faux dashboard preview), Features (6 tiles), Products (SEO+CareerOps with sparklines), HowItWorks, PricingTeaser (3 plan cards, INR), FAQ (native details accordion), Footer; /pricing dedicated page with full feature-comparison table; /page.tsx anon→landing, authed-mint preserved; Subscribe wired to /api/razorpay/checkout (plan_slug contract: free/pro_monthly/pro_annual). Slice 3-2b SEO surface (Worktree B): dense Linear×Bloomberg dashboard on /audits + /audits/[id] — KPIRibbon (4 tiles + sparklines), AuditTable + severity chips, ActiveCrawlsPanel, RunNowBar, CrawlDiffBanner, ThematicGrid (4×2 categories), IssueTable + IssueDrawer (Why/How tabs); audits-db.ts +getAuditWithFindings/getPreviousAuditForDomain/aggregateAuditKpis/computeHealthScore; seo-auditor-starter.ts → 4-KPI ribbon + live Status pulse. Build green, 139/139 vitest tests pass. Deferred: products/seo_auditor/ui_starter.json JSON re-sync; Re-crawl/Schedule/Share button backends; ?next= login redirect honor.
 
 ### Phase 4+ — Add products
 

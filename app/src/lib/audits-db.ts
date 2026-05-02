@@ -161,3 +161,172 @@ export const SEVERITY_BUCKETS: ReadonlyArray<{
   { key: "low", label: "Low", className: "text-blue-700" },
   { key: "info", label: "Info", className: "text-gray-500" },
 ];
+
+// ── Phase 3 Slice 2b — KPI/aggregate helpers ─────────────────────────────────
+
+export type AuditKpis = {
+  totalDomains: number;
+  activeCrawls: number;
+  avgHealth: number;
+  openHighSev: number;
+};
+
+/** Composite health score: 100 - (high*5 + medium*2 + low*1), clamped 0–100. */
+export function computeHealthScore(findings: Array<{ severity: string }>): number {
+  let score = 100;
+  for (const f of findings) {
+    if (f.severity === "critical" || f.severity === "high") score -= 5;
+    else if (f.severity === "medium") score -= 2;
+    else if (f.severity === "low") score -= 1;
+  }
+  return Math.max(0, Math.min(100, score));
+}
+
+/**
+ * Aggregate KPIs for the ribbon on the /audits list page.
+ * RLS is enforced by the caller-supplied authed client.
+ */
+export async function aggregateAuditKpis(
+  client: SupabaseClient,
+): Promise<AuditKpis> {
+  const schema = db(client);
+
+  // All audits (RLS scoped to current user)
+  const auditsRes = await schema
+    .from("audits")
+    .select("id, start_url, status");
+  if (auditsRes.error) throw new Error(`aggregateAuditKpis.audits: ${auditsRes.error.message}`);
+  const audits = (auditsRes.data ?? []) as Array<{
+    id: string;
+    start_url: string;
+    status: string;
+  }>;
+
+  // Unique domains
+  const domains = new Set(
+    audits.map((a) => {
+      try { return new URL(a.start_url).hostname; } catch { return a.start_url; }
+    }),
+  );
+  const totalDomains = domains.size;
+  const activeCrawls = audits.filter((a) => a.status === "running").length;
+
+  if (audits.length === 0) {
+    return { totalDomains, activeCrawls, avgHealth: 0, openHighSev: 0 };
+  }
+
+  // Findings for health + high-sev count
+  const findingsRes = await schema
+    .from("findings")
+    .select("audit_id, severity");
+  if (findingsRes.error) throw new Error(`aggregateAuditKpis.findings: ${findingsRes.error.message}`);
+  const allFindings = (findingsRes.data ?? []) as Array<{
+    audit_id: string;
+    severity: string;
+  }>;
+
+  // Group findings by audit_id for per-audit health
+  const byAudit = new Map<string, typeof allFindings>();
+  for (const f of allFindings) {
+    if (!byAudit.has(f.audit_id)) byAudit.set(f.audit_id, []);
+    byAudit.get(f.audit_id)!.push(f);
+  }
+
+  let totalHealth = 0;
+  for (const audit of audits) {
+    const fRows = byAudit.get(audit.id) ?? [];
+    totalHealth += computeHealthScore(fRows);
+  }
+  const avgHealth = Math.round(totalHealth / audits.length);
+
+  const openHighSev = allFindings.filter(
+    (f) => f.severity === "critical" || f.severity === "high",
+  ).length;
+
+  return { totalDomains, activeCrawls, avgHealth, openHighSev };
+}
+
+/**
+ * Single-call helper: audit row + findings + diff vs previous run for same domain.
+ * RLS enforced via caller-supplied authed client.
+ */
+export type AuditWithFindings = {
+  audit: AuditRow;
+  findings: FindingRow[];
+  previousAudit: AuditRow | null;
+  diffCounts: { newCount: number; resolvedCount: number; regressedCount: number };
+};
+
+export async function getAuditWithFindings(
+  client: SupabaseClient,
+  auditId: string,
+): Promise<AuditWithFindings | null> {
+  const audit = await getAudit(client, auditId);
+  if (!audit) return null;
+
+  const [findings, previousAudit] = await Promise.all([
+    getFindings(client, auditId),
+    getPreviousAuditForDomain(client, audit.start_url, auditId),
+  ]);
+
+  let diffCounts = { newCount: 0, resolvedCount: 0, regressedCount: 0 };
+
+  if (previousAudit) {
+    const prevFindings = await getFindings(client, previousAudit.id);
+    const prevTexts = new Set(prevFindings.map((f) => `${f.category}::${f.finding}`));
+    const currTexts = new Set(findings.map((f) => `${f.category}::${f.finding}`));
+
+    diffCounts = {
+      newCount: [...currTexts].filter((t) => !prevTexts.has(t)).length,
+      resolvedCount: [...prevTexts].filter((t) => !currTexts.has(t)).length,
+      regressedCount: findings.filter(
+        (f) =>
+          prevFindings.some(
+            (pf) =>
+              pf.category === f.category &&
+              pf.finding === f.finding &&
+              SEVERITY_RANK[f.severity] < SEVERITY_RANK[pf.severity],
+          ),
+      ).length,
+    };
+  }
+
+  return { audit, findings, previousAudit, diffCounts };
+}
+
+/**
+ * Returns the most recent completed audit for the same domain before beforeAuditId.
+ */
+export async function getPreviousAuditForDomain(
+  client: SupabaseClient,
+  startUrl: string,
+  beforeAuditId: string,
+): Promise<AuditRow | null> {
+  // Normalize to hostname for domain comparison
+  let domain: string;
+  try {
+    domain = new URL(startUrl).hostname;
+  } catch {
+    domain = startUrl;
+  }
+
+  const { data, error } = await db(client)
+    .from("audits")
+    .select(AUDIT_COLUMNS)
+    .neq("id", beforeAuditId)
+    .eq("status", "completed")
+    .order("started_at", { ascending: false, nullsFirst: false });
+
+  if (error) throw new Error(`getPreviousAuditForDomain: ${error.message}`);
+  const rows = (data ?? []) as AuditRow[];
+
+  // Filter client-side to match hostname (PostgREST lacks LIKE/regex on schema)
+  const match = rows.find((r) => {
+    try {
+      return new URL(r.start_url).hostname === domain;
+    } catch {
+      return r.start_url === domain;
+    }
+  });
+  return match ?? null;
+}

@@ -1,21 +1,34 @@
-// Phase 0 Slice 0d — bare-minimum audit detail page.
-// Phase 2 Slice 2b — multi-tenant: reads via the SSR Supabase client; RLS
-// on every ext_seo_auditor.* table restricts the result to the signed-in
-// user. Anonymous visitors are redirected to /login. A hit on someone
-// else's audit_id surfaces as 404.
+// Phase 3 Slice 2b — dense Linear×Bloomberg audit detail page.
+// AuditHeader + KPIStrip + CrawlDiffBanner + ThematicGrid + IssueTable.
 import { notFound, redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
 import {
-  getAudit,
+  getAuditWithFindings,
   getActionPlan,
-  getFindings,
-  getCounts,
+  computeHealthScore,
   SEVERITY_BUCKETS,
-  type FindingRow,
 } from "@/lib/audits-db";
+import { MetricGrid, MetricTile, Badge } from "@/components/ui-primitives";
+import { CrawlDiffBanner } from "@/components/seo-auditor/CrawlDiffBanner";
+import { ThematicGrid } from "@/components/seo-auditor/ThematicGrid";
+import { IssueTable } from "@/components/seo-auditor/IssueTable";
 
 export const dynamic = "force-dynamic";
+
+function domainFromUrl(url: string): string {
+  try { return new URL(url).hostname; } catch { return url; }
+}
+
+function formatTs(ts: string | null): string {
+  if (!ts) return "—";
+  try {
+    return new Date(ts).toLocaleString("en-US", {
+      year: "numeric", month: "short", day: "numeric",
+      hour: "2-digit", minute: "2-digit",
+    });
+  } catch { return ts; }
+}
 
 export default async function AuditDetailPage({
   params,
@@ -28,88 +41,168 @@ export default async function AuditDetailPage({
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const audit = await getAudit(supabase, audit_id);
-  if (!audit) notFound();
+  const result = await getAuditWithFindings(supabase, audit_id);
+  if (!result) notFound();
 
-  const [{ actions, summary }, findings, counts] = await Promise.all([
-    getActionPlan(supabase, audit_id),
-    getFindings(supabase, audit_id),
-    getCounts(supabase, audit_id),
-  ]);
+  const { audit, findings, previousAudit, diffCounts } = result;
+  const { actions, summary } = await getActionPlan(supabase, audit_id);
 
-  // Group findings by severity (already sorted critical → info from SQL).
-  const grouped = new Map<string, FindingRow[]>();
-  for (const bucket of SEVERITY_BUCKETS) grouped.set(bucket.key, []);
-  for (const f of findings) {
-    if (!grouped.has(f.severity)) grouped.set(f.severity, []);
-    grouped.get(f.severity)!.push(f);
-  }
+  // KPI computations
+  const health = computeHealthScore(findings);
+  const highCount = findings.filter(
+    (f) => f.severity === "critical" || f.severity === "high",
+  ).length;
+  const mediumCount = findings.filter((f) => f.severity === "medium").length;
+  const lowCount = findings.filter((f) => f.severity === "low").length;
+  const newSinceLast = previousAudit ? diffCounts.newCount : null;
 
   return (
-    <main className="max-w-4xl mx-auto p-6 text-sm">
-      <h1 className="text-2xl font-semibold mb-2 text-foreground">Audit · {audit.start_url}</h1>
-      <p className="text-muted-foreground mb-1">
-        Status: {audit.status} · Started: {audit.started_at ?? "—"} · Completed:{" "}
-        {audit.completed_at ?? "—"}
-      </p>
-      <p className="text-muted-foreground mb-6">
-        Pages crawled: {audit.max_pages} · Findings: {counts.findings} · Actions:{" "}
-        {counts.actions}
-      </p>
+    <main className="min-h-screen bg-background text-foreground">
+      <div className="max-w-[1280px] mx-auto px-6 py-6 space-y-6">
+        {/* Audit Header */}
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-3 mb-1">
+              <h1 className="font-mono text-[18px] font-semibold text-foreground">
+                {domainFromUrl(audit.start_url)}
+              </h1>
+              {audit.status === "running" && <Badge variant="live">Running</Badge>}
+              {audit.status === "completed" && <Badge variant="success">Completed</Badge>}
+              {audit.status === "failed" && <Badge variant="error">Failed</Badge>}
+            </div>
+            <div className="flex items-center gap-3 text-[11px] font-mono text-muted-foreground">
+              <span>Started {formatTs(audit.started_at)}</span>
+              {audit.completed_at && (
+                <span>· Completed {formatTs(audit.completed_at)}</span>
+              )}
+            </div>
+          </div>
+          {/* Action bar */}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled
+              title="Route to chat to re-crawl"
+              className="h-8 rounded-[2px] border border-border bg-card px-3 text-sm text-muted-foreground hover:bg-[var(--bg-3)] disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Re-crawl
+            </button>
+            <button
+              type="button"
+              disabled
+              title="Coming soon"
+              className="h-8 rounded-[2px] border border-border bg-card px-3 text-sm text-muted-foreground disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Schedule
+            </button>
+            <button
+              type="button"
+              disabled
+              title="Coming soon"
+              className="h-8 rounded-[2px] border border-border bg-card px-3 text-sm text-muted-foreground disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Share
+            </button>
+          </div>
+        </div>
 
-      <h2 className="text-xl font-semibold mt-6 mb-2">Action Plan</h2>
-      {summary ? (
-        <p className="mb-4 whitespace-pre-wrap">{summary}</p>
-      ) : (
-        <p className="mb-4 text-muted-foreground">No summary recorded.</p>
-      )}
-      {actions.length === 0 ? (
-        <p className="text-muted-foreground">No actions recorded.</p>
-      ) : (
-        <table className="w-full border-collapse text-left mb-6">
-          <thead>
-            <tr className="border-b">
-              <th className="p-2">Priority</th>
-              <th className="p-2">Timeframe</th>
-              <th className="p-2">Effort</th>
-              <th className="p-2">Action</th>
-              <th className="p-2">Expected impact</th>
-            </tr>
-          </thead>
-          <tbody>
-            {actions.map((a) => (
-              <tr key={a.id} className="border-b align-top">
-                <td className="p-2">{a.priority}</td>
-                <td className="p-2">{a.timeframe}</td>
-                <td className="p-2">{a.effort_estimate}</td>
-                <td className="p-2">{a.action}</td>
-                <td className="p-2">{a.expected_impact}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+        {/* KPI Strip — 6 tiles */}
+        <MetricGrid columns={6}>
+          <MetricTile
+            label="Health score"
+            value={health}
+            deltaDir={health >= 80 ? "up" : health >= 50 ? "flat" : "down"}
+          />
+          <MetricTile
+            label="Pages crawled"
+            value={audit.max_pages}
+          />
+          <MetricTile
+            label="Total findings"
+            value={findings.length}
+          />
+          <MetricTile
+            label="High severity"
+            value={highCount}
+            deltaDir={highCount > 0 ? "down" : "flat"}
+          />
+          <MetricTile
+            label="Medium severity"
+            value={mediumCount}
+          />
+          {newSinceLast !== null ? (
+            <MetricTile
+              label="New since last"
+              value={newSinceLast}
+              deltaDir={newSinceLast > 0 ? "down" : "flat"}
+            />
+          ) : (
+            <MetricTile
+              label="Low severity"
+              value={lowCount}
+            />
+          )}
+        </MetricGrid>
 
-      <h2 className="text-xl font-semibold mt-6 mb-2">Findings</h2>
-      {SEVERITY_BUCKETS.map((bucket) => {
-        const items = grouped.get(bucket.key) ?? [];
-        if (items.length === 0) return null;
-        return (
-          <section key={bucket.key} className="mb-4">
-            <h3 className={`text-base font-semibold ${bucket.className}`}>
-              {bucket.label} ({items.length})
-            </h3>
-            <ul className="list-disc pl-6">
-              {items.map((f) => (
-                <li key={f.id} className="mb-1">
-                  <span className="font-medium">{f.category}</span>: {f.finding} →{" "}
-                  <span className="text-muted-foreground">{f.recommendation}</span>
-                </li>
+        {/* Crawl Diff Banner — only when previous audit exists */}
+        {previousAudit && (
+          <CrawlDiffBanner
+            newCount={diffCounts.newCount}
+            resolvedCount={diffCounts.resolvedCount}
+            regressedCount={diffCounts.regressedCount}
+          />
+        )}
+
+        {/* Thematic Grid — 4×2 by category */}
+        <div>
+          <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground mb-3">
+            By category
+          </div>
+          <ThematicGrid findings={findings} />
+        </div>
+
+        {/* Action Plan summary */}
+        {summary && (
+          <div className="bg-card border border-border rounded-[2px] p-4">
+            <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground mb-2">
+              Action plan summary
+            </div>
+            <p className="text-sm text-foreground whitespace-pre-wrap leading-relaxed">
+              {summary}
+            </p>
+          </div>
+        )}
+
+        {/* Issue Table with Drawer */}
+        <div>
+          <div className="flex items-center justify-between mb-3">
+            <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              Issues ({findings.length})
+            </div>
+            {/* Severity legend */}
+            <div className="flex items-center gap-2">
+              {SEVERITY_BUCKETS.slice(0, 3).map((b) => (
+                <span
+                  key={b.key}
+                  className="text-[10px] font-mono uppercase tracking-wide text-muted-foreground"
+                >
+                  {b.label}:{" "}
+                  {
+                    findings.filter((f) => f.severity === b.key).length
+                  }
+                </span>
               ))}
-            </ul>
-          </section>
-        );
-      })}
+            </div>
+          </div>
+          {findings.length === 0 ? (
+            <div className="border border-dashed border-border rounded-[2px] p-8 text-center">
+              <div className="text-sm text-muted-foreground">No findings recorded.</div>
+            </div>
+          ) : (
+            <IssueTable findings={findings} />
+          )}
+        </div>
+      </div>
     </main>
   );
 }
