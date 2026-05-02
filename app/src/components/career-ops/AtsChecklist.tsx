@@ -23,19 +23,19 @@ const ATS_CHECKS = [
 
 type Props = {
   score: number | null;
-  rationaleLines?: string[]; // optional: lines from rationale_md
+  // rationaleLines: reserved for P1 when rationale_md is parsed for check-level detail
   keywordGaps?: string[];    // optional: keywords not matched
 };
 
-function deriveChecks(score: number | null, rationaleLines: string[]): boolean[] {
+function deriveChecks(score: number | null): boolean[] {
   if (score === null) return ATS_CHECKS.map(() => false);
   // Heuristic: pass count is proportional to score; we mark the first N as pass.
   const passCount = Math.round((score / 100) * ATS_CHECKS.length);
   return ATS_CHECKS.map((_, i) => i < passCount);
 }
 
-export function AtsChecklist({ score, rationaleLines = [], keywordGaps = [] }: Props) {
-  const checks = deriveChecks(score, rationaleLines);
+export function AtsChecklist({ score, keywordGaps = [] }: Props) {
+  const checks = deriveChecks(score);
   const passCount = checks.filter(Boolean).length;
 
   const [copied, setCopied] = React.useState<string | null>(null);

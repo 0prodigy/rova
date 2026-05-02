@@ -118,7 +118,8 @@ export async function listMatchesForRun(
   // cleanly without a DB view).
   const schema = db(client);
 
-  const [matchRes, tailoredRes, atsRes] = await Promise.all([
+  // First fetch: matches + embedded jobs only
+  const [matchRes] = await Promise.all([
     schema
       .from("matches")
       .select(
@@ -126,19 +127,6 @@ export async function listMatchesForRun(
       )
       .eq("run_id", runId)
       .order("score", { ascending: false }),
-    schema
-      .from("tailored_resumes")
-      .select("id, match_id, resume_md, pdf_blob_path")
-      .in(
-        "match_id",
-        // We'll filter post-fetch; pass a dummy .neq to avoid 400 on empty
-        // "in" list — populated below after we know the match IDs.
-        ["00000000-0000-0000-0000-000000000000"],
-      ),
-    schema
-      .from("ats_scores")
-      .select("id, match_id, score")
-      .in("match_id", ["00000000-0000-0000-0000-000000000000"]),
   ]);
 
   if (matchRes.error) {
@@ -204,22 +192,30 @@ export async function listMatchesForRun(
 }
 
 /**
- * Aggregates KPIs across all runs for the current user.
- * Queries are intentionally lightweight; heavy analytics deferred to a DB view.
+ * Aggregates KPIs for the current user.
+ * When `runId` is supplied, "Jobs sourced" is scoped to that run (to match the
+ * "this run" label in the KPI ribbon). The other four KPIs (avg match, tailored,
+ * avg ATS, ≥80) remain global across all runs so the ribbon tells a cumulative
+ * story even when only one run is displayed.
  */
 export async function aggregateCareerOpsKpis(
   client: SupabaseClient,
+  runId?: string | null,
 ): Promise<CareerOpsKpis> {
   const schema = db(client);
 
+  // Jobs sourced — scoped to the current run when runId is present
+  const jobsQuery = runId
+    ? schema.from("jobs").select("id", { count: "exact", head: true }).eq("run_id", runId)
+    : schema.from("jobs").select("id", { count: "exact", head: true });
+
   const [jobsRes, matchRes, tailoredRes, atsRes] = await Promise.all([
-    // count of jobs this user has sourced (across all runs)
-    schema.from("jobs").select("id", { count: "exact", head: true }),
-    // all match scores for avg computation
+    jobsQuery,
+    // all match scores for avg computation (global)
     schema.from("matches").select("score"),
-    // count of tailored resumes
+    // count of tailored resumes (global)
     schema.from("tailored_resumes").select("id", { count: "exact", head: true }),
-    // all ats scores for avg + above-80 computation
+    // all ats scores for avg + above-80 computation (global)
     schema.from("ats_scores").select("score"),
   ]);
 

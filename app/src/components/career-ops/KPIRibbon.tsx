@@ -17,9 +17,9 @@ export function KPIRibbon({ kpis }: Props) {
   return (
     <MetricGrid columns={5}>
       <MetricTile
-        label="Jobs sourced"
+        label="Jobs sourced (this run)"
         value={kpis.jobsSourced}
-        sparkline={kpis.jobsSourced > 0 ? [kpis.jobsSourced] : MOCK_SPARK}
+        sparkline={MOCK_SPARK}
       />
       <MetricTile
         label="Avg match %"

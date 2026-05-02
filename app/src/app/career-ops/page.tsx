@@ -26,18 +26,16 @@ export default async function CareerOpsPage() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  // Parallel data fetches
-  const [runs, kpis] = await Promise.all([
-    listCareerOpsRuns(supabase),
-    aggregateCareerOpsKpis(supabase),
-  ]);
+  // Fetch runs first so we know the most recent run ID for KPI scoping.
+  const runs = await listCareerOpsRuns(supabase);
 
-  // Load matches for the most recent run only (pipeline table shows latest run).
-  // Future: run selector (P1 follow-up).
+  // Load matches + KPIs concurrently — both depend on mostRecentRunId.
   const mostRecentRunId = runs[0]?.id ?? null;
-  const matches = mostRecentRunId
-    ? await listMatchesForRun(supabase, mostRecentRunId)
-    : [];
+  const [matches, kpis] = await Promise.all([
+    mostRecentRunId ? listMatchesForRun(supabase, mostRecentRunId) : Promise.resolve([]),
+    // Pass runId so "Jobs sourced (this run)" is scoped to the latest run.
+    aggregateCareerOpsKpis(supabase, mostRecentRunId),
+  ]);
 
   // Best-effort: extract original resume full text from resume.parsed_json
   // for the diff view. The parsed_json has a 'full_text' or similar field

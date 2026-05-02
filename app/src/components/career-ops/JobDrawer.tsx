@@ -48,14 +48,15 @@ function MatchCircle({ score }: { score: number }) {
 export function JobDrawer({ match, originalResumeText, onClose }: Props) {
   const [tab, setTab] = React.useState<Tab>("resume");
   const [notes, setNotes] = React.useState<string>("");
+  const matchId = match?.id ?? null;
 
-  // Load notes from localStorage when match changes
+  // Load notes from localStorage when the selected match changes (by id).
   React.useEffect(() => {
-    if (!match) return;
-    const key = `career-ops-notes-${match.id}`;
+    if (!matchId) return;
+    const key = `career-ops-notes-${matchId}`;
     const saved = localStorage.getItem(key) ?? "";
     setNotes(saved);
-  }, [match?.id]);
+  }, [matchId]);
 
   // Persist notes to localStorage on change
   function handleNotesChange(v: string) {
@@ -65,10 +66,10 @@ export function JobDrawer({ match, originalResumeText, onClose }: Props) {
     }
   }
 
-  // Reset tab to "resume" when a new match opens
+  // Reset tab to "resume" when a new match opens (by id).
   React.useEffect(() => {
-    if (match) setTab("resume");
-  }, [match?.id]);
+    if (matchId) setTab("resume");
+  }, [matchId]);
 
   return (
     <Drawer open={match !== null} onClose={onClose}>
