@@ -61,8 +61,13 @@ action_plan_compile_run = load_skill(PRODUCT, "action-plan-compile")
 
 
 async def _cmd_crawl(args: argparse.Namespace) -> int:
+    user_id = _resolve_user_id(args)
     result = await site_crawl_run(
-        {"start_url": args.start_url, "max_pages": args.max_pages}
+        {
+            "start_url": args.start_url,
+            "max_pages": args.max_pages,
+            "user_id": user_id,
+        }
     )
     print(f"audit_id={result['audit_id']}")
     print(f"pages_crawled={result['pages_crawled']}")
@@ -108,8 +113,25 @@ async def _cmd_audit(args: argparse.Namespace) -> int:
     return 0
 
 
+def _resolve_user_id(args: argparse.Namespace) -> str:
+    """Resolve user_id from CLI flag or ROVA_USER_ID env. No dev-user fallback
+    (Slice 2b — multi-tenant). Caller must set one of these."""
+    user_id = getattr(args, "user_id", None) or os.environ.get("ROVA_USER_ID")
+    if not user_id:
+        raise SystemExit(
+            "error: --user-id flag or ROVA_USER_ID env var is required "
+            "(multi-tenant; the dev-user fallback was removed in Slice 2b). "
+            "Run scripts/seed-test-user.sh to mint a real user, then export "
+            "its id."
+        )
+    return user_id
+
+
 async def _cmd_plan(args: argparse.Namespace) -> int:
-    result = await action_plan_compile_run({"audit_id": args.audit_id})
+    user_id = _resolve_user_id(args)
+    result = await action_plan_compile_run(
+        {"audit_id": args.audit_id, "user_id": user_id}
+    )
     print(f"audit_id={result['audit_id']}")
     print(f"actions_count={result['actions_count']}")
     print("\n--- Executive summary ---")
@@ -118,8 +140,13 @@ async def _cmd_plan(args: argparse.Namespace) -> int:
 
 
 async def _cmd_full(args: argparse.Namespace) -> int:
+    user_id = _resolve_user_id(args)
     crawl_result = await site_crawl_run(
-        {"start_url": args.start_url, "max_pages": args.max_pages}
+        {
+            "start_url": args.start_url,
+            "max_pages": args.max_pages,
+            "user_id": user_id,
+        }
     )
     audit_id = crawl_result["audit_id"]
     print(f"[crawl] audit_id={audit_id} pages_crawled={crawl_result['pages_crawled']}")
@@ -130,7 +157,9 @@ async def _cmd_full(args: argparse.Namespace) -> int:
         f"findings_count={audit_result['findings_count']}"
     )
 
-    plan_result = await action_plan_compile_run({"audit_id": audit_id})
+    plan_result = await action_plan_compile_run(
+        {"audit_id": audit_id, "user_id": user_id}
+    )
     print(f"[plan] actions_count={plan_result['actions_count']}")
     print("\n--- Executive summary ---")
     print(plan_result["summary"])
@@ -158,6 +187,11 @@ def main() -> int:
     p_crawl.add_argument(
         "--max-pages", type=int, default=10, help="Cap on pages fetched (default 10)."
     )
+    p_crawl.add_argument(
+        "--user-id",
+        help="public.profiles.id of the caller (multi-tenant; required). "
+             "Falls back to ROVA_USER_ID env if unset.",
+    )
     p_crawl.set_defaults(func=_cmd_crawl)
 
     p_audit = subparsers.add_parser(
@@ -170,6 +204,11 @@ def main() -> int:
         "plan", help="Compile findings into a 4-week action plan + summary."
     )
     p_plan.add_argument("audit_id", help="ext_seo_auditor.audits.id (uuid).")
+    p_plan.add_argument(
+        "--user-id",
+        help="public.profiles.id of the caller (multi-tenant; required). "
+             "Falls back to ROVA_USER_ID env if unset.",
+    )
     p_plan.set_defaults(func=_cmd_plan)
 
     p_full = subparsers.add_parser(
@@ -178,6 +217,11 @@ def main() -> int:
     p_full.add_argument("start_url", help="Origin URL to crawl.")
     p_full.add_argument(
         "--max-pages", type=int, default=10, help="Cap on pages fetched (default 10)."
+    )
+    p_full.add_argument(
+        "--user-id",
+        help="public.profiles.id of the caller (multi-tenant; required). "
+             "Falls back to ROVA_USER_ID env if unset.",
     )
     p_full.set_defaults(func=_cmd_full)
 

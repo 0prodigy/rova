@@ -1,9 +1,11 @@
 // Phase 0 Slice 0d — bare-minimum audit detail page.
-// Server component, async. Direct Postgres reads via src/lib/audits-db.
-// Layout: header → action plan (summary + table) → findings grouped by severity.
-// No client JS, no charts, no auth — single-tenant localhost only. Phase 2
-// makes it pretty.
-import { notFound } from "next/navigation";
+// Phase 2 Slice 2b — multi-tenant: reads via the SSR Supabase client; RLS
+// on every ext_seo_auditor.* table restricts the result to the signed-in
+// user. Anonymous visitors are redirected to /login. A hit on someone
+// else's audit_id surfaces as 404.
+import { notFound, redirect } from "next/navigation";
+import { cookies } from "next/headers";
+import { createClient } from "@/utils/supabase/server";
 import {
   getAudit,
   getActionPlan,
@@ -21,13 +23,18 @@ export default async function AuditDetailPage({
   params: Promise<{ audit_id: string }>;
 }) {
   const { audit_id } = await params;
-  const audit = await getAudit(audit_id);
+  const cookieStore = await cookies();
+  const supabase = createClient(cookieStore);
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const audit = await getAudit(supabase, audit_id);
   if (!audit) notFound();
 
   const [{ actions, summary }, findings, counts] = await Promise.all([
-    getActionPlan(audit_id),
-    getFindings(audit_id),
-    getCounts(audit_id),
+    getActionPlan(supabase, audit_id),
+    getFindings(supabase, audit_id),
+    getCounts(supabase, audit_id),
   ]);
 
   // Group findings by severity (already sorted critical → info from SQL).

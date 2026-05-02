@@ -166,8 +166,6 @@ def _filter_known_finding_ids(
 
 # ── Skill entrypoint ─────────────────────────────────────────────────────────
 
-_DEFAULT_DEV_USER = "00000000-0000-0000-0000-000000000001"
-
 
 async def run(inputs: dict[str, Any]) -> dict[str, Any]:
     """
@@ -178,7 +176,9 @@ async def run(inputs: dict[str, Any]) -> dict[str, Any]:
                             we open one + close at the end (Slice 1c
                             backport — proves the engine memory + judge
                             facades work for SEO Auditor too).
-      inputs.user_id:       optional; default dev user.
+      inputs.user_id:       REQUIRED — public.profiles.id of the caller.
+                            Slice 2b removed the dev-user fallback; runs
+                            without a user_id are rejected.
 
     Returns:
       {"audit_id": str, "actions_count": int, "summary": str,
@@ -188,7 +188,12 @@ async def run(inputs: dict[str, Any]) -> dict[str, Any]:
     audit_id = inputs["audit_id"]
     model_role = inputs.get("model_role", "rova-plan")
     run_id = str(uuid.uuid4())
-    user_id = inputs.get("user_id") or _DEFAULT_DEV_USER
+    user_id = inputs.get("user_id")
+    if not user_id:
+        raise ValueError(
+            "action-plan-compile requires inputs.user_id (multi-tenant; "
+            "no dev-user fallback after Slice 2b)."
+        )
     agent_run_id = inputs.get("agent_run_id")
     opened_agent_run = False
     if not agent_run_id:

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "Privacy Policy — Rova",
@@ -12,13 +13,13 @@ export default function PrivacyPage() {
       style={{ background: "var(--bg-0)", color: "var(--text-1)" }}
     >
       <div className="max-w-2xl mx-auto">
-        <a
+        <Link
           href="/"
           className="text-[13px] mb-8 inline-block"
           style={{ color: "var(--text-3)" }}
         >
           ← Back to Rova
-        </a>
+        </Link>
         <h1
           className="text-3xl sm:text-4xl font-bold tracking-tight mb-3"
           style={{

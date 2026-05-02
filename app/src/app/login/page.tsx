@@ -1,6 +1,7 @@
 "use client";
 
-import { Suspense, useState, useEffect } from "react";
+import { Suspense, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 
@@ -16,7 +17,7 @@ type MagicLinkStatus = "idle" | "sending" | "sent" | "error";
 
 function LoginInner() {
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [overrideError, setOverrideError] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [magicLinkStatus, setMagicLinkStatus] = useState<MagicLinkStatus>("idle");
   const [magicLinkMessage, setMagicLinkMessage] = useState<string>("");
@@ -30,11 +31,14 @@ function LoginInner() {
     ? "Sign up in under a minute. Start your 7-day trial after setup."
     : "Sign in to your account to continue";
 
-  useEffect(() => {
-    if (searchParams.get("error") === "auth") {
-      setError("Authentication failed. Please try again.");
-    }
-  }, [searchParams]);
+  // Derive the displayed error from search params + per-action overrides.
+  // Avoids setState-in-effect (react-hooks/set-state-in-effect lint rule).
+  const error =
+    overrideError ??
+    (searchParams.get("error") === "auth"
+      ? "Authentication failed. Please try again."
+      : null);
+  const setError = setOverrideError;
 
   async function handleGoogleSignIn() {
     setLoading(true);
@@ -100,11 +104,11 @@ function LoginInner() {
       <div className="w-full max-w-md space-y-8 px-6 py-12">
         {/* Branding */}
         <div className="text-center">
-          <a href="/" className="inline-block">
+          <Link href="/" className="inline-block">
             <h1 className="text-4xl font-bold tracking-tight">
               <span className="gradient-text">Rova</span>
             </h1>
-          </a>
+          </Link>
           <p className="mt-3 text-muted-foreground">
             Your AI employee for social growth
           </p>

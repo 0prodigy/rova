@@ -1,13 +1,10 @@
 // Phase 1 Slice 1a — Supabase Cloud reads via service-role JS client.
-//
-// Background: Slice 0d used pg-direct because the local Supabase CLI did not
-// expose `ext_seo_auditor` via PostgREST. With cloud Supabase wired up and
-// the schema added to `[api].schemas` (see .rova/runbooks/server-start.md),
-// PostgREST now serves the schema and we can use the JS client uniformly.
-//
-// Single-tenant, server-only: we use the service-role client (bypasses RLS).
-// `.schema("ext_seo_auditor")` selects the exposed schema per query.
-import { createServiceClient } from "@/lib/supabase";
+// Phase 2 Slice 2b — multi-tenant: callers pass an authed Supabase client
+// (typically the SSR client carrying the user's session). RLS on
+// ext_seo_auditor.* enforces user_id = auth.uid(); the helpers below no
+// longer construct a service-role client themselves so app routes cannot
+// accidentally bypass tenancy.
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type AuditRow = {
   id: string;
@@ -48,12 +45,12 @@ export type AuditCounts = {
 const AUDIT_COLUMNS =
   "id, start_url, max_pages, status, started_at, completed_at";
 
-function db() {
-  return createServiceClient().schema("ext_seo_auditor");
+function db(client: SupabaseClient) {
+  return client.schema("ext_seo_auditor");
 }
 
-export async function listAudits(): Promise<AuditRow[]> {
-  const { data, error } = await db()
+export async function listAudits(client: SupabaseClient): Promise<AuditRow[]> {
+  const { data, error } = await db(client)
     .from("audits")
     .select(AUDIT_COLUMNS)
     .order("started_at", { ascending: false, nullsFirst: false });
@@ -61,8 +58,11 @@ export async function listAudits(): Promise<AuditRow[]> {
   return (data ?? []) as AuditRow[];
 }
 
-export async function getAudit(id: string): Promise<AuditRow | null> {
-  const { data, error } = await db()
+export async function getAudit(
+  client: SupabaseClient,
+  id: string,
+): Promise<AuditRow | null> {
+  const { data, error } = await db(client)
     .from("audits")
     .select(AUDIT_COLUMNS)
     .eq("id", id)
@@ -81,8 +81,11 @@ const SEVERITY_RANK: Record<string, number> = {
   info: 5,
 };
 
-export async function getFindings(auditId: string): Promise<FindingRow[]> {
-  const { data, error } = await db()
+export async function getFindings(
+  client: SupabaseClient,
+  auditId: string,
+): Promise<FindingRow[]> {
+  const { data, error } = await db(client)
     .from("findings")
     .select("id, category, severity, finding, recommendation")
     .eq("audit_id", auditId);
@@ -98,9 +101,10 @@ export async function getFindings(auditId: string): Promise<FindingRow[]> {
 }
 
 export async function getActionPlan(
+  client: SupabaseClient,
   auditId: string,
 ): Promise<{ actions: ActionPlanRow[]; summary: string | null }> {
-  const schema = db();
+  const schema = db(client);
   const [plansRes, summaryRes] = await Promise.all([
     schema
       .from("action_plans")
@@ -123,8 +127,11 @@ export async function getActionPlan(
   };
 }
 
-export async function getCounts(auditId: string): Promise<AuditCounts> {
-  const schema = db();
+export async function getCounts(
+  client: SupabaseClient,
+  auditId: string,
+): Promise<AuditCounts> {
+  const schema = db(client);
   const [findingsRes, actionsRes] = await Promise.all([
     schema
       .from("findings")

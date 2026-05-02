@@ -64,11 +64,20 @@ async def run(inputs: dict[str, Any]) -> dict[str, Any]:
     Args:
       inputs.start_url:  origin URL (required)
       inputs.max_pages:  hard cap on pages fetched (default 10, max 200)
+      inputs.user_id:    REQUIRED — public.profiles.id of the caller.
+                         Slice 2b removed the dev-user fallback; runs
+                         without a user_id are rejected.
 
     Returns:
       {"audit_id": str, "pages_crawled": int}
     """
     start_url = inputs["start_url"]
+    user_id = inputs.get("user_id")
+    if not user_id:
+        raise ValueError(
+            "site-crawl requires inputs.user_id (multi-tenant; "
+            "no dev-user fallback after Slice 2b)."
+        )
     max_pages = int(inputs.get("max_pages", 10))
     if max_pages < 1:
         max_pages = 1
@@ -79,12 +88,13 @@ async def run(inputs: dict[str, Any]) -> dict[str, Any]:
     audit_id = await fetchval(
         PRODUCT,
         """
-        INSERT INTO {schema}.audits (start_url, max_pages, status)
-        VALUES ($1, $2, 'running')
+        INSERT INTO {schema}.audits (start_url, max_pages, status, user_id)
+        VALUES ($1, $2, 'running', $3::uuid)
         RETURNING id
         """,
         start_url,
         max_pages,
+        user_id,
     )
     logger.info("site_crawl.audit_opened", audit_id=str(audit_id), start_url=start_url)
 
