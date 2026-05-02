@@ -36,7 +36,10 @@ POLL_INTERVAL=3        # seconds between health polls
 MAX_WAIT=180           # seconds before giving up on a service
 GOAL_TIMEOUT=120       # seconds to wait for run completion
 
-TEST_USER_ID="00000000-0000-0000-0000-000000000001"
+# Phase 2 Slice 2b — multi-tenant. Test user UUID is no longer hard-coded;
+# step 4 below seeds a fresh user and captures its id. ROVA_TEST_USER_ID
+# may be exported externally to pin the id (e.g. CI matrix).
+TEST_USER_ID=""
 TEST_PROMPT="Rova smoke goal — please greet me in one sentence."
 
 # Supabase-local Postgres connection for verification queries
@@ -88,12 +91,19 @@ ok "Migrations applied"
 
 # ── 4. Seed test user against Supabase-local port 54322 ──────────────────────
 log "Step 4: Seeding smoke-goal test user ..."
-PGHOST="${SUPABASE_PGHOST}" \
-PGPORT="${SUPABASE_PGPORT}" \
-PGUSER="${SUPABASE_PGUSER}" \
-PGPASSWORD="${SUPABASE_PGPASSWORD}" \
-PGDATABASE="${SUPABASE_PGDATABASE}" \
-  "${ROOT}/scripts/seed-test-user.sh"
+TEST_USER_ID="$(
+  PGHOST="${SUPABASE_PGHOST}" \
+  PGPORT="${SUPABASE_PGPORT}" \
+  PGUSER="${SUPABASE_PGUSER}" \
+  PGPASSWORD="${SUPABASE_PGPASSWORD}" \
+  PGDATABASE="${SUPABASE_PGDATABASE}" \
+    "${ROOT}/scripts/seed-test-user.sh" | tail -n 1
+)"
+if [[ -z "${TEST_USER_ID}" ]]; then
+  fail "seed-test-user.sh did not return a user id"
+fi
+ok "TEST_USER_ID=${TEST_USER_ID}"
+export ROVA_TEST_USER_ID="${TEST_USER_ID}"
 
 # ── 5. Export Supabase-local connection env vars ──────────────────────────────
 log "Step 5: Exporting Supabase-local env vars from \`supabase status\` ..."

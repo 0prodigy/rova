@@ -18,7 +18,7 @@ Usage:
 
     run_id = await open_run(
         product=PRODUCT,
-        user_id=DEV_USER_UUID,
+        user_id=request.user_id,  # threaded from auth — no dev-user fallback
         goal="Find AI/Full-stack roles in India",
     )
     try:
@@ -58,8 +58,9 @@ async def open_run(
     status.
 
     user_id must be a valid `public.profiles.id` — the FK chain enforces
-    `auth.users.id`. For Phase-0/1 PoCs with no auth, use the seeded dev
-    user 00000000-0000-0000-0000-000000000001.
+    `auth.users.id`. Phase 2 Slice 2b removed the dev-user fallback; the
+    caller must thread an authed user_id through (CLI scripts read
+    ROVA_USER_ID env, app routes derive from the SSR Supabase session).
     """
     run_id = str(uuid.uuid4())
     pool = await get_pool()

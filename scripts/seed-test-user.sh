@@ -5,6 +5,12 @@
 #
 # Defaults to the Supabase-local Postgres on port 54322.
 # Run `supabase start` + `supabase db reset --no-seed` before running this.
+#
+# Phase 2 Slice 2b: the seed UUID is generated fresh on each run unless
+# ROVA_TEST_USER_ID is exported. The legacy hard-coded
+# 00000000-0000-0000-0000-000000000001 was burned alongside bootstrap-dev-user.sh.
+# Caller is expected to export the resulting id (echoed at the end) for
+# downstream scripts (run-user-flow.sh reads ROVA_TEST_USER_ID).
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -15,11 +21,17 @@ PGUSER="${PGUSER:-postgres}"
 PGPASSWORD="${PGPASSWORD:-postgres}"
 PGDATABASE="${PGDATABASE:-postgres}"
 
-# Fixed UUIDs for reproducibility in smoke tests
-TEST_USER_ID="00000000-0000-0000-0000-000000000001"
-TEST_USER_EMAIL="smoke@rova.test"
+# Test user identity. ROVA_TEST_USER_ID lets a caller pin the id (e.g. CI
+# matrix); otherwise we mint a fresh uuid v4. The email is derived from the
+# id so reruns with different ids don't collide on the unique-email index.
+if [[ -n "${ROVA_TEST_USER_ID:-}" ]]; then
+  TEST_USER_ID="${ROVA_TEST_USER_ID}"
+else
+  TEST_USER_ID="$(uuidgen | tr '[:upper:]' '[:lower:]')"
+fi
+TEST_USER_EMAIL="${ROVA_TEST_USER_EMAIL:-smoke-${TEST_USER_ID}@rova.test}"
 
-log() { echo "[seed-test-user.sh] $*"; }
+log() { echo "[seed-test-user.sh] $*" >&2; }
 
 log "Seeding smoke-goal test user (user_id=${TEST_USER_ID}) ..."
 
@@ -28,6 +40,7 @@ log "Seeding smoke-goal test user (user_id=${TEST_USER_ID}) ..."
 # This avoids requiring psql to be installed on the host.
 docker exec -i supabase_db_social-agent psql \
   -U "${PGUSER}" -d "${PGDATABASE}" \
+  >&2 \
   <<SQL
 -- Ensure auth.users row exists (Supabase-style).
 DO \$do\$
@@ -53,5 +66,9 @@ ON CONFLICT (id) DO NOTHING;
 
 SELECT 'Seed complete: user_id=${TEST_USER_ID}' AS status;
 SQL
+
+# Echo the id on stdout so callers can capture it:
+#   export ROVA_TEST_USER_ID="$(scripts/seed-test-user.sh | tail -n1)"
+echo "${TEST_USER_ID}"
 
 log "Done."

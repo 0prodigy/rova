@@ -47,7 +47,16 @@ async def main() -> int:
     from system.db import close_pool
     from system.memory import retrieve_similar
 
-    user_id = "00000000-0000-0000-0000-000000000001"
+    user_id = os.environ.get("ROVA_USER_ID")
+    if not user_id:
+        print(
+            "error: ROVA_USER_ID env var is required (multi-tenant; the "
+            "dev-user fallback was burned in Slice 2b). Run "
+            "scripts/seed-test-user.sh to mint a real user, then export "
+            "its id.",
+            file=sys.stderr,
+        )
+        return 1
 
     print("# Cross-product retrieval smoke")
     print(f"user_id={user_id}")

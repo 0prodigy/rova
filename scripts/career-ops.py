@@ -51,9 +51,19 @@ from system.memory import MemoryKind, record_learning, record_observation  # noq
 from system.run import close_run, open_run  # noqa: E402
 from system.skills import load_skill  # noqa: E402
 
-DEV_USER_UUID = os.environ.get(
-    "ROVA_DEV_USER_ID", "00000000-0000-0000-0000-000000000001"
-)
+# Phase 2 Slice 2b — multi-tenant. The legacy ROVA_DEV_USER_ID env (which
+# defaulted to the burned 00000000-…-000001 UUID) is gone; callers must
+# pass --user-id or set ROVA_USER_ID to a real public.profiles.id.
+def _resolve_user_id(args: argparse.Namespace) -> str:
+    user_id = getattr(args, "user_id", None) or os.environ.get("ROVA_USER_ID")
+    if not user_id:
+        raise SystemExit(
+            "error: --user-id flag or ROVA_USER_ID env var is required "
+            "(multi-tenant; the dev-user fallback was burned in Slice 2b). "
+            "Run scripts/seed-test-user.sh to mint a real user, then export "
+            "its id."
+        )
+    return user_id
 
 
 async def _create_career_ops_run(
@@ -89,17 +99,18 @@ async def _close_career_ops_run(run_id: str, *, status: str) -> None:
 
 
 async def cmd_full(args: argparse.Namespace) -> int:
+    user_id = _resolve_user_id(args)
     keywords = [k.strip() for k in (args.keywords or "").split(",") if k.strip()]
     sources = [s.strip() for s in (args.sources or "").split(",") if s.strip()] or None
 
     agent_run_id = await open_run(
         product=PRODUCT,
-        user_id=DEV_USER_UUID,
+        user_id=user_id,
         goal=args.goal,
     )
     print(f"[run] agent_run_id={agent_run_id}")
     career_ops_run_id = await _create_career_ops_run(
-        user_id=DEV_USER_UUID,
+        user_id=user_id,
         goal=args.goal,
         agent_run_id=agent_run_id,
         resume_id=None,
@@ -113,7 +124,7 @@ async def cmd_full(args: argparse.Namespace) -> int:
             {
                 "pdf_blob_path": args.resume,
                 "run_id": agent_run_id,
-                "user_id": DEV_USER_UUID,
+                "user_id": user_id,
             }
         )
         resume_id = rp["resume_id"]
@@ -135,7 +146,7 @@ async def cmd_full(args: argparse.Namespace) -> int:
         fj = await find_jobs(
             {
                 "run_id": agent_run_id,
-                "user_id": DEV_USER_UUID,
+                "user_id": user_id,
                 "career_ops_run_id": career_ops_run_id,
                 "keywords": keywords,
                 "location": args.location,
@@ -151,7 +162,7 @@ async def cmd_full(args: argparse.Namespace) -> int:
         sm = await score_match(
             {
                 "run_id": agent_run_id,
-                "user_id": DEV_USER_UUID,
+                "user_id": user_id,
                 "career_ops_run_id": career_ops_run_id,
                 "resume_profile": rp["parsed"],
             }
@@ -185,7 +196,7 @@ async def cmd_full(args: argparse.Namespace) -> int:
                 tr = await tailor_resume(
                     {
                         "run_id": agent_run_id,
-                        "user_id": DEV_USER_UUID,
+                        "user_id": user_id,
                         "match_id": match_id,
                         "resume_profile": rp["parsed"],
                         "render_pdf": args.render_pdf,
@@ -203,7 +214,7 @@ async def cmd_full(args: argparse.Namespace) -> int:
                 ats = await ats_score_skill(
                     {
                         "run_id": agent_run_id,
-                        "user_id": DEV_USER_UUID,
+                        "user_id": user_id,
                         "match_id": match_id,
                     }
                 )
@@ -218,7 +229,7 @@ async def cmd_full(args: argparse.Namespace) -> int:
         await record_observation(
             product=PRODUCT,
             run_id=agent_run_id,
-            user_id=DEV_USER_UUID,
+            user_id=user_id,
             node_id="career-ops.finalize",
             thought=(
                 f"matches_found={sm.get('matches_count', 0)} "
@@ -236,7 +247,7 @@ async def cmd_full(args: argparse.Namespace) -> int:
         try:
             await record_learning(
                 product=PRODUCT,
-                user_id=DEV_USER_UUID,
+                user_id=user_id,
                 content=(
                     f"Career run for goal {args.goal!r}: "
                     f"{sm.get('matches_count', 0)} matches; "
@@ -300,6 +311,12 @@ def main() -> int:
     full = sub.add_parser("full", help="resume_parse -> find_jobs -> score_match -> tailor + ats top-N")
     full.add_argument("--resume", required=True, help="path to resume PDF (local) OR system.blobs key")
     full.add_argument("--goal", required=True)
+    full.add_argument(
+        "--user-id",
+        default=None,
+        help="public.profiles.id of the caller (multi-tenant; required). "
+             "Falls back to ROVA_USER_ID env if unset.",
+    )
     full.add_argument("--keywords", default="")
     full.add_argument("--location", default=None)
     full.add_argument("--sources", default=None, help="comma-sep subset; default = all")

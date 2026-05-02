@@ -1880,18 +1880,10 @@ EXCEPTION WHEN undefined_table THEN NULL;
 WHEN others THEN NULL;
 END $$;
 
--- ── Dev profile bootstrap (skipped where auth.users FK rejects) ────────────
-DO $$ BEGIN
-  INSERT INTO public.profiles (id, email, full_name)
-  VALUES (
-    '00000000-0000-0000-0000-000000000001'::uuid,
-    'dev@rova.local',
-    'Rova Dev User'
-  )
-  ON CONFLICT (id) DO NOTHING;
-EXCEPTION WHEN foreign_key_violation THEN NULL;
-WHEN others THEN NULL;
-END $$;
+-- ── (Slice 2b) Dev profile bootstrap removed ────────────────────────────────
+-- The single-tenant 00000000-…-000001 profile + bootstrap-dev-user.sh were
+-- burned alongside the multi-tenant pivot. Test users now flow through
+-- scripts/seed-test-user.sh which mints a fresh uuid per run.
 
 -- =============================================================================
 -- End baseline migration
