@@ -6,7 +6,20 @@ T-P0: Updated for LangGraph + LiteLLM architecture.
 from __future__ import annotations
 
 import os
+import sys
+from pathlib import Path
+
 import pytest
+
+# ── Path bootstrap ────────────────────────────────────────────────────────
+# `system/` (engine façade) and `products/` (product directories) live at
+# repo root, but rova-agent's pytest cwd is `rova-agent/` — its own package
+# is installed via editable install but the repo-root packages are not.
+# Insert repo root so tests can `from system.X import ...` / `from
+# products.X import ...` without each test fighting sys.path.
+_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
 
 # ── Minimal env vars required by Settings before any import ──────────────
 

@@ -66,6 +66,10 @@ dependencies = [
     # T-CODER-06: email_send tool — SMTP fallback + email address validation
     "aiosmtplib>=3.0,<4",
     "email-validator>=2.0,<3",
+    # Phase 2 Slice 2c: dynamic-UI engine primitive — JSON Schema validator
+    # for the 12-component catalog + RFC-6902 patch application.
+    "jsonschema>=4.20,<5",
+    "jsonpatch>=1.33,<2",
 ]
 
 [project.optional-dependencies]
