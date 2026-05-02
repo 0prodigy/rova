@@ -290,14 +290,29 @@ async def search_long(
         async with pool.acquire() as conn:
             rows = await conn.fetch(sql, *params)
 
+        # asyncpg returns native UUID objects for uuid columns and dict for
+        # jsonb columns when the codec is set, but raw text in some setups —
+        # coerce defensively so retrieval works regardless of codec config.
+        def _as_uuid(v: Any) -> UUID | None:
+            if v is None:
+                return None
+            return v if isinstance(v, UUID) else UUID(str(v))
+
+        def _as_meta(v: Any) -> dict[str, Any]:
+            if not v:
+                return {}
+            if isinstance(v, dict):
+                return v
+            return json.loads(v)
+
         items = [
             MemoryItem(
-                id=UUID(r["id"]),
-                user_id=UUID(r["user_id"]),
+                id=_as_uuid(r["id"]),  # type: ignore[arg-type]
+                user_id=_as_uuid(r["user_id"]),  # type: ignore[arg-type]
                 kind=MemoryKind(r["kind"]),
                 content=r["content"],
-                meta=json.loads(r["meta"]) if r["meta"] else {},
-                source_run_id=UUID(r["source_run_id"]) if r["source_run_id"] else None,
+                meta=_as_meta(r["meta"]),
+                source_run_id=_as_uuid(r["source_run_id"]),
                 score=float(r["score"]),
                 deleted_at=r["deleted_at"],
                 created_at=r["created_at"],
