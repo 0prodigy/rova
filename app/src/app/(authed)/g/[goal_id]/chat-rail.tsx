@@ -126,11 +126,18 @@ export function ChatRail({ threadId, initialMessages }: Props) {
         agent_message?: ChatMessageRow;
       };
       // Replace tmp with the real row; append the ack if provided.
-      // The realtime sub will also fire, but de-dup by id will no-op.
+      // The realtime sub may deliver the same rows (race: broadcast
+      // arriving before POST resolves), so go through the same
+      // mergeIncomingMessage helper used by the realtime handler —
+      // appends a fresh row, replaces in place if the id is already
+      // there. Without this, a fast broadcast yields duplicate
+      // bubbles.
       setMessages((prev) => {
-        const without = prev.filter((m) => m.id !== tmpId);
-        const next = [...without, data.user_message];
-        if (data.agent_message) next.push(data.agent_message);
+        let next = prev.filter((m) => m.id !== tmpId);
+        next = mergeIncomingMessage(next, data.user_message);
+        if (data.agent_message) {
+          next = mergeIncomingMessage(next, data.agent_message);
+        }
         return next;
       });
     } catch (exc) {

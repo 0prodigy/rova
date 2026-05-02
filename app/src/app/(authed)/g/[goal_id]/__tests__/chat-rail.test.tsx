@@ -293,6 +293,106 @@ describe("ChatRail (component)", () => {
     expect(container.textContent).toContain("Got it — running...");
   });
 
+  it("does not double-render when realtime echo arrives before POST resolves (race)", async () => {
+    // Hand-rolled deferred fetch so we can flush a realtime broadcast
+    // BETWEEN the click and the POST resolution — the exact race the
+    // mergeIncomingMessage swap on the success path defends against.
+    let resolveFetch: ((value: Response) => void) | null = null;
+    const fetchPromise = new Promise<Response>((res) => {
+      resolveFetch = res;
+    });
+    const fetchMock = vi.fn().mockReturnValue(fetchPromise);
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    act(() => {
+      root.render(
+        <ChatRail threadId={THREAD_ID} initialMessages={[]} />,
+      );
+    });
+    const textarea = container.querySelector(
+      '[data-testid="chat-rail-textarea"]',
+    ) as HTMLTextAreaElement;
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        "value",
+      )!.set!;
+      setter.call(textarea, "race nudge");
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const sendBtn = container.querySelector(
+      '[data-testid="chat-rail-send"]',
+    ) as HTMLButtonElement;
+    act(() => {
+      sendBtn.click();
+    });
+
+    // The realtime broadcast races ahead of the POST resolution and
+    // delivers the persisted rows first.
+    act(() => {
+      lastChannel!.handler!({
+        new: {
+          id: "u-real",
+          thread_id: THREAD_ID,
+          role: "user",
+          content: "race nudge",
+          tool_call: null,
+          surface_event_id: null,
+          run_id: null,
+          created_at: "2026-05-02T00:00:01Z",
+        },
+      });
+      lastChannel!.handler!({
+        new: {
+          id: "a-stub",
+          thread_id: THREAD_ID,
+          role: "agent",
+          content: "Got it — running...",
+          tool_call: null,
+          surface_event_id: null,
+          run_id: null,
+          created_at: "2026-05-02T00:00:02Z",
+        },
+      });
+    });
+
+    // Now resolve the POST with the SAME ids the realtime delivered.
+    await act(async () => {
+      resolveFetch!({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          user_message: makeRow({
+            id: "u-real",
+            role: "user",
+            content: "race nudge",
+          }),
+          agent_message: makeRow({
+            id: "a-stub",
+            role: "agent",
+            content: "Got it — running...",
+          }),
+        }),
+      } as Response);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    // Expect exactly TWO bubbles in the DOM, not four. The success
+    // path used mergeIncomingMessage to dedup against the rows the
+    // realtime sub already added.
+    const allBubbles = container.querySelectorAll(
+      '[data-testid^="chat-bubble-"]',
+    );
+    expect(allBubbles.length).toBe(2);
+    expect(
+      container.querySelectorAll('[data-testid="chat-bubble-user"]').length,
+    ).toBe(1);
+    expect(
+      container.querySelectorAll('[data-testid="chat-bubble-agent"]').length,
+    ).toBe(1);
+  });
+
   it("scrolls to the bottom when a new message lands", () => {
     const seed: ChatMessageRow[] = [
       makeRow({ id: "u-1", role: "user", content: "hello" }),
