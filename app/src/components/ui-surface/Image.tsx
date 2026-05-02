@@ -1,21 +1,37 @@
 // Image — bounded thumbnail / preview with allowlisted hosts.
 //
-// Slice 2d commit 2: minimal pass-through render. Commit 5
-// (`dompurify-image-allowlist`) adds host-allowlist enforcement: a
-// blocked-host src renders a placeholder + logs. Until then, an
-// agent-emitted src is shown as-is — but the spec validator already
-// caps src to ≤2000 chars and `<script>` cannot live in `src`, so the
-// risk surface is small.
+// Slice 2d / commit 5: src is gated through `isAllowedImageHost`. A
+// blocked host renders a gray placeholder + dev-mode console.warn so
+// the agent author can see the rejection without the page silently
+// dropping content. The default allowlist (security.ts) covers
+// *.supabase.co, *.supabase.in, images.unsplash.com — extending it is
+// a Phase 2.5+ env-config task.
 //
-// Note: we intentionally use a plain `<img>` here rather than
-// `next/image`. The agent emits arbitrary remote hosts (Supabase
-// Storage signed URLs, public assets) and `next/image` would require
-// an updated `images.remotePatterns` per host — fights the dynamic-UI
-// promise. Tradeoff: no automatic AVIF/WebP conversion. Acceptable for
-// v1 dashboard previews.
+// We deliberately use a plain `<img>` (not next/image): the agent
+// emits arbitrary remote hosts and `next/image` would require
+// `images.remotePatterns` churn per host. Tradeoff: no automatic
+// AVIF/WebP conversion. Acceptable for v1.
+import { isAllowedImageHost } from "./security";
 import type { ImageProps } from "./types";
 
 export function Image({ src, alt, width, height }: ImageProps) {
+  if (!isAllowedImageHost(src)) {
+    if (typeof window !== "undefined") {
+      console.warn(
+        `[ui-surface] Image src host not on allowlist; rendering placeholder. src=${src}`,
+      );
+    }
+    return (
+      <div
+        className="flex items-center justify-center rounded-md border border-dashed border-gray-300 bg-gray-50 p-4 text-xs text-gray-500"
+        style={{ width: width ?? "auto", height: height ?? 96 }}
+        role="img"
+        aria-label={alt}
+      >
+        Blocked image host
+      </div>
+    );
+  }
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
