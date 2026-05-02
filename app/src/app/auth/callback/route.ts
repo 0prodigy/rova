@@ -44,7 +44,7 @@ export async function GET(request: Request) {
       });
     }
 
-    return NextResponse.redirect(`${origin}/`);
+    return NextResponse.redirect(`${origin}/audits`);
   } catch (err) {
     console.error("Auth callback unexpected error:", err);
     return NextResponse.redirect(`${origin}/login?error=auth`);
