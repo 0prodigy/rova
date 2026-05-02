@@ -95,7 +95,7 @@ Phases run in dependency order. No dates. Update each subsection after every shi
   - [ ] One product dashboard live.
   - [ ] Supabase auth, single-user.
   - [x] Pre-pivot routes fully retired.
-- **Last update:** 2026-05-02 — Slice 2a — pre-pivot burn complete.
+- **Last update:** 2026-05-02 — Slice 2b — multi-tenant auth + RLS hardened; Razorpay env wired (no UI yet).
 
 ### Phase 3 — Landing + first sale
 
