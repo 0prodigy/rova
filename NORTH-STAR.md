@@ -90,12 +90,12 @@ Phases run in dependency order. No dates. Update each subsection after every shi
 - **Status:** in progress
 - **Entry criteria:** Phase 1 exit criteria all checked.
 - **Exit criteria:**
-  - [ ] Real chat intake flow.
+  - [x] Real chat intake flow.
   - [ ] Dynamic JSON-Schema forms (Primitive A) rendering against live HITL requests.
   - [ ] One product dashboard live.
   - [ ] Supabase auth, single-user.
   - [x] Pre-pivot routes fully retired.
-- **Last update:** 2026-05-02 — Slice 2d — UI surface renderer + 12-component catalog + Realtime live updates wired (DOMPurify + image-host allowlist).
+- **Last update:** 2026-05-02 — Slice 2e — chat thread per (user, goal) with realtime + nudge → run dispatch stub; atomic ui-patch + chat-message helper in system/chat.py.
 
 ### Phase 3 — Landing + first sale
 
