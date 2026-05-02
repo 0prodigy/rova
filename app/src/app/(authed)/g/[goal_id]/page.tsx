@@ -22,7 +22,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
-import { Surface } from "@/components/ui-surface/Surface";
+import { SurfaceLive } from "@/components/ui-surface/SurfaceLive";
 import type { SurfaceSpec } from "@/components/ui-surface/types";
 
 export const dynamic = "force-dynamic";
@@ -99,7 +99,7 @@ export default async function GoalSurfacePage({ params }: Props) {
           v{data.current_version} · updated {data.updated_at}
         </div>
       </header>
-      <Surface spec={data.current_spec} />
+      <SurfaceLive surfaceId={data.id} initialSpec={data.current_spec} />
     </main>
   );
 }
