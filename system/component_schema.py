@@ -66,9 +66,14 @@ __all__ = [
 ]
 
 # ── Caps ─────────────────────────────────────────────────────────────────────
-# Architect plan §2c: ≤25 components, ≤5 charts, ≤100 rows per Table.
+# Architect plan §2c: originally ≤25 components, ≤5 charts, ≤100 rows per Table.
+# Slice 2f follow-up (orchestrator smoke 2026-05-02): raised MAX_COMPONENTS
+# from 25 → 100 after a 5-finding SEO audit emitted 9 base + 5×4 = 29 > 25
+# components. These caps are agent-output sanity bounds (prevent runaway
+# generation), not security guardrails; raising keeps a real bound while
+# fitting realistic SEO/CareerOps payloads. Charts/Table-rows caps unchanged.
 
-MAX_COMPONENTS: int = 25
+MAX_COMPONENTS: int = 100
 MAX_CHARTS: int = 5
 MAX_TABLE_ROWS: int = 100
 
