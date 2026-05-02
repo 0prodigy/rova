@@ -1,0 +1,50 @@
+{
+  "id": "seo-auditor-starter",
+  "version": 1,
+  "components": {
+    "a-root": {
+      "type": "Section",
+      "props": {
+        "title": "SEO Audit",
+        "children": ["a-heading", "a-kpi-pages", "a-kpi-findings", "a-kpi-high", "a-empty"]
+      }
+    },
+    "a-heading": {
+      "type": "Heading",
+      "props": {
+        "text": "SEO Audit",
+        "level": 1
+      }
+    },
+    "a-kpi-pages": {
+      "type": "KPI",
+      "props": {
+        "label": "Pages crawled",
+        "value": 0
+      }
+    },
+    "a-kpi-findings": {
+      "type": "KPI",
+      "props": {
+        "label": "Findings detected",
+        "value": 0
+      }
+    },
+    "a-kpi-high": {
+      "type": "KPI",
+      "props": {
+        "label": "High-severity",
+        "value": 0
+      }
+    },
+    "a-empty": {
+      "type": "Empty",
+      "props": {
+        "title": "Awaiting input",
+        "body": "Type a URL in the chat to begin."
+      }
+    }
+  },
+  "root": "a-root",
+  "data": {}
+}
