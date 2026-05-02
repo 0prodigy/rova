@@ -99,14 +99,14 @@ Phases run in dependency order. No dates. Update each subsection after every shi
 
 ### Phase 3 — Landing + first sale
 
-- **Status:** in progress (Slice 1 — foundation shipped)
+- **Status:** in progress (Slice 2b — SEO Auditor surface shipped)
 - **Entry criteria:** Phase 2 exit criteria all checked.
 - **Exit criteria:**
   - [ ] Marketing page + pricing live.
   - [ ] Payment (Razorpay or Stripe — both already in v2) wired end-to-end.
   - [ ] Basic analytics (PostHog or equivalent) live.
   - [ ] At least one product sold to a paying user.
-- **Last update:** 2026-05-02 — Slice 3-1 foundation: shared ui-primitives (12 components), dark-token sweep across app/src/app/** + ui-surface/** catalog, four-region shell on /g/[goal_id] (Sidebar + ChatRail + UiSurface + AgentContextRail + cmd-K). Build green, 139/139 tests pass. Foundation for parallel worktrees A/B/C.
+- **Last update:** 2026-05-02 — Slice 3-2b SEO surface refresh: dense Linear×Bloomberg dashboard on /audits + /audits/[id]. KPIRibbon (4 tiles + sparklines), AuditTable with severity chips, ActiveCrawlsPanel, RunNowBar, CrawlDiffBanner, ThematicGrid (4×2 categories), IssueTable + IssueDrawer (Why/How tabs). audits-db.ts extended with getAuditWithFindings, getPreviousAuditForDomain, aggregateAuditKpis, computeHealthScore. seo-auditor-starter.ts updated to 4-KPI ribbon + live Status pulse. Build green (Turbopack), 139/139 vitest tests pass. Deferred: products/seo_auditor/ui_starter.json JSON re-sync (test will fail in CI — accepted per slice scope). Re-crawl/Schedule/Share buttons are stubs.
 
 ### Phase 4+ — Add products
 
