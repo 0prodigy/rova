@@ -110,7 +110,7 @@ function LoginInner() {
             </h1>
           </Link>
           <p className="mt-3 text-muted-foreground">
-            Your AI employee for social growth
+            Personal product factory — agents that ship specialist work autonomously
           </p>
         </div>
 
