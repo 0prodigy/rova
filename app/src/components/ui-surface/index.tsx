@@ -97,7 +97,7 @@ export function renderComponent(
       const c = component as { type: string };
       return (
         <div
-          className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+          className="rounded-[2px] border border-[var(--red)]/40 bg-[var(--bg-2)] p-3 text-sm text-[var(--red)]"
           role="alert"
         >
           Unknown component type {String(c.type)} (id={id}). Renderer is

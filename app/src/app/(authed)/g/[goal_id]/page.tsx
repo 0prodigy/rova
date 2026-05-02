@@ -1,36 +1,25 @@
 // /g/[goal_id] — Per-goal page (UI surface + chat rail).
 //
 // Phase 2 Slice 2d shipped the SSR surface shell; Slice 2e adds the
-// chat rail on the right. Two surfaces, both keyed by (user_id,
-// goal_id). Both are loaded in parallel and lazily-created on first
-// visit:
+// chat rail on the right. Phase 3 Slice 1 wraps everything in the
+// four-region shell:
+//   [Sidebar 56px] [ChatRail 360px] [UiSurface flex] [AgentContextRail 280px]
 //
-//   * `public.ui_surface` (migration 006) — agent-emitted dynamic UI.
-//     Created on first agent run, NOT on first page visit. Page falls
-//     back to "no surface yet" Empty state if absent.
-//   * `public.chat_thread` (migration 008) — chat thread. Created
-//     here on first page visit so the user can immediately type their
-//     first message (which IS the intake event for this goal — chat
-//     IS intake per the architect plan §2e).
+// The RSC page loads surface + thread data; client components (Sidebar,
+// ChatRail, SurfaceWithActions, AgentContextRail) are composed here.
+// CommandBar (cmd-K) is mounted via PageShell at the page level.
 //
-// Behaviour:
-//   * Anonymous visitor -> redirect to /login.
-//   * Authed visitor with no chat_thread -> create one (RLS allows
-//     INSERT WHERE auth.uid() = user_id, which is exactly the user
-//     making the request).
-//   * Authed visitor with no ui_surface -> render Empty placeholder
-//     for the left pane, but still render the chat rail. The first
-//     user message via the rail will (in slice 2f) trigger an agent
-//     run that creates the surface.
-//
-// `force-dynamic` because we read cookies (SSR auth) and we never
-// want a stale snapshot of another user's surface or thread.
+// Do not break realtime: useSurfaceRealtime and useChatRealtime hooks
+// live inside SurfaceWithActions and ChatRail respectively — untouched.
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import type { SurfaceSpec } from "@/components/ui-surface/types";
+import { GoalSidebar } from "./goal-sidebar";
 import { ChatRail } from "./chat-rail";
 import { SurfaceWithActions } from "./surface-with-actions";
+import { AgentContextRail } from "./agent-context-rail";
+import { PageShell } from "./page-shell";
 import type { ChatMessageRow } from "./useChatRealtime";
 
 export const dynamic = "force-dynamic";
@@ -140,22 +129,36 @@ export default async function GoalSurfacePage({ params }: Props) {
   const surface = surfaceRes.data;
 
   return (
-    <main className="mx-auto max-w-7xl p-6 text-sm">
-      <header className="mb-4 flex items-center justify-between">
-        <h1 className="text-2xl font-semibold text-gray-900">
-          {surface?.product ?? "Goal"}
-        </h1>
-        <div className="text-xs text-gray-500">
-          {surface
-            ? `v${surface.current_version} · updated ${surface.updated_at}`
-            : "no surface yet"}
+    <PageShell>
+      {/* Four-region layout: Sidebar | ChatRail | UiSurface | AgentContextRail */}
+      <div className="flex h-screen overflow-hidden bg-background text-foreground text-sm">
+        {/* 1. Sidebar — 56px icon rail, expands to 240px on hover */}
+        <GoalSidebar />
+
+        {/* 2. ChatRail — 360px fixed */}
+        <div className="w-[360px] shrink-0 overflow-hidden border-r border-border">
+          <ChatRail
+            threadId={thread.id}
+            initialMessages={messagesRes.data ?? []}
+          />
         </div>
-      </header>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <section
-          className="min-h-[600px] rounded-md border border-gray-200 bg-white p-4"
+
+        {/* 3. UiSurface — flex-1 scrollable */}
+        <main
+          className="flex flex-1 flex-col overflow-y-auto p-4"
           aria-label="Agent surface"
         >
+          <header className="mb-3 flex items-center justify-between">
+            <div className="text-sm font-medium text-foreground">
+              {surface?.product ?? "Goal"}
+            </div>
+            <div className="font-mono tabular-nums text-xs text-muted-foreground">
+              {surface
+                ? `v${surface.current_version} · ${surface.updated_at}`
+                : "no surface yet"}
+            </div>
+          </header>
+
           {surface ? (
             <SurfaceWithActions
               surfaceId={surface.id}
@@ -163,33 +166,32 @@ export default async function GoalSurfacePage({ params }: Props) {
               initialSpec={surface.current_spec}
             />
           ) : (
-            <div className="rounded-md border border-dashed border-gray-300 bg-white p-6 text-center">
-              <div className="text-sm font-semibold text-gray-900">
+            <div className="rounded-[2px] border border-dashed border-border p-6 text-center">
+              <div className="text-sm font-semibold text-foreground">
                 No surface yet
               </div>
-              <p className="mt-1 text-sm text-gray-600">
+              <p className="mt-1 text-sm text-muted-foreground">
                 Goal{" "}
                 <code className="font-mono text-xs">{goal_id}</code> has no
                 agent output yet. Send a message in the chat to start.
               </p>
             </div>
           )}
-        </section>
-        <ChatRail
-          threadId={thread.id}
-          initialMessages={messagesRes.data ?? []}
-        />
+        </main>
+
+        {/* 4. AgentContextRail — 280px collapsible, localStorage-persisted */}
+        <AgentContextRail />
       </div>
-    </main>
+    </PageShell>
   );
 }
 
 function renderError(message: string) {
   return (
     <main className="mx-auto max-w-4xl p-6 text-sm">
-      <h1 className="text-2xl font-semibold text-gray-900">Goal</h1>
+      <h1 className="text-2xl font-semibold text-foreground">Goal</h1>
       <div
-        className="mt-4 rounded-md border border-red-200 bg-red-50 p-4 text-red-800"
+        className="mt-4 rounded-[2px] border border-[var(--red)]/40 bg-[var(--bg-2)] p-4 text-[var(--red)]"
         role="alert"
       >
         Failed to load: {message}

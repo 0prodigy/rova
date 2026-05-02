@@ -115,7 +115,7 @@ function LoginInner() {
         </div>
 
         {/* Card */}
-        <div className="glass rounded-2xl p-8 space-y-6">
+        <div className="glass rounded-[6px] p-8 space-y-6">
           <div className="text-center">
             <h2
               className="text-xl font-semibold text-foreground"
@@ -128,7 +128,7 @@ function LoginInner() {
 
           {/* Error */}
           {error && (
-            <div className="rounded-lg bg-danger/10 border border-danger/20 px-4 py-3 text-sm text-danger">
+            <div className="rounded-[2px] bg-danger/10 border border-danger/20 px-4 py-3 text-sm text-danger">
               {error}
             </div>
           )}
@@ -137,7 +137,7 @@ function LoginInner() {
           <button
             onClick={handleGoogleSignIn}
             disabled={loading}
-            className="flex w-full items-center justify-center gap-3 rounded-xl bg-primary px-4 py-3 text-sm font-medium text-primary-foreground transition-all hover:bg-accent disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            className="flex w-full items-center justify-center gap-3 rounded-[2px] bg-primary px-4 py-3 text-sm font-medium text-primary-foreground transition-all hover:bg-accent disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
             {loading ? (
               <svg
@@ -199,7 +199,7 @@ function LoginInner() {
           {/* Magic link form */}
           {magicLinkStatus === "sent" ? (
             <div
-              className="rounded-lg bg-success/10 border border-success/20 px-4 py-3 text-sm text-success"
+              className="rounded-[2px] bg-success/10 border border-success/20 px-4 py-3 text-sm text-success"
               data-testid="magic-link-sent"
             >
               {magicLinkMessage}
@@ -223,13 +223,13 @@ function LoginInner() {
                 placeholder="you@example.com"
                 required
                 autoComplete="email"
-                className="w-full rounded-xl bg-muted border border-border px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+                className="w-full rounded-[2px] bg-muted border border-border px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
                 data-testid="magic-link-email"
               />
               <button
                 type="submit"
                 disabled={magicLinkStatus === "sending" || !email}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-muted px-4 py-3 text-sm font-medium text-foreground border border-border transition-all hover:bg-accent/20 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex w-full items-center justify-center gap-2 rounded-[2px] bg-muted px-4 py-3 text-sm font-medium text-foreground border border-border transition-all hover:bg-accent/20 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {magicLinkStatus === "sending"
                   ? "Sending…"

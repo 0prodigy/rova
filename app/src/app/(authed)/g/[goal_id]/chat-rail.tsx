@@ -162,10 +162,10 @@ export function ChatRail({ threadId, initialMessages }: Props) {
 
   return (
     <aside
-      className="flex h-full min-h-[600px] flex-col rounded-md border border-gray-200 bg-white"
+      className="flex h-full min-h-[600px] flex-col rounded-[2px] border border-border bg-card"
       aria-label="Chat with agent"
     >
-      <header className="border-b border-gray-200 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
+      <header className="border-b border-border px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         Chat
       </header>
       <div
@@ -176,24 +176,24 @@ export function ChatRail({ threadId, initialMessages }: Props) {
         data-testid="chat-rail-messages"
       >
         {messages.length === 0 ? (
-          <div className="text-sm text-gray-500">
+          <div className="text-sm text-muted-foreground">
             Type below to talk to the agent.
           </div>
         ) : (
           messages.map((m) => <ChatBubble key={m.id} m={m} />)
         )}
       </div>
-      <footer className="border-t border-gray-200 px-3 py-2">
+      <footer className="border-t border-border px-3 py-2">
         {error ? (
           <div
             role="alert"
-            className="mb-2 rounded border border-red-200 bg-red-50 px-2 py-1 text-xs text-red-800"
+            className="mb-2 rounded-[2px] border border-[var(--red)]/40 bg-[var(--bg-2)] px-2 py-1 text-xs text-[var(--red)]"
           >
             {error}
           </div>
         ) : null}
         <textarea
-          className="w-full resize-none rounded border border-gray-300 px-2 py-1 text-sm focus:border-gray-500 focus:outline-none"
+          className="w-full resize-none rounded-[2px] border border-border bg-[var(--bg-4)] px-2 py-1 text-sm text-foreground placeholder:text-muted-foreground focus:border-[var(--border-3)] focus:outline-none"
           rows={2}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -203,12 +203,12 @@ export function ChatRail({ threadId, initialMessages }: Props) {
           data-testid="chat-rail-textarea"
         />
         <div className="mt-1 flex items-center justify-between">
-          <span className="text-[10px] text-gray-400">
+          <span className="text-[10px] text-muted-foreground">
             Enter to send · Shift+Enter for newline
           </span>
           <button
             type="button"
-            className="rounded bg-gray-900 px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
+            className="rounded-[2px] bg-[var(--bg-4)] border border-border px-3 py-1 text-xs font-medium text-foreground hover:bg-[var(--bg-3)] disabled:opacity-50"
             onClick={() => void submit()}
             disabled={posting || !draft.trim()}
             data-testid="chat-rail-send"
@@ -230,10 +230,10 @@ function ChatBubble({ m }: { m: DisplayMessage }) {
     >
       <div
         className={[
-          "max-w-[85%] rounded-md px-3 py-2 text-sm whitespace-pre-wrap break-words",
+          "max-w-[85%] rounded-[2px] px-3 py-2 text-sm whitespace-pre-wrap break-words",
           isUser
-            ? "bg-gray-900 text-white"
-            : "bg-gray-100 text-gray-900 border border-gray-200",
+            ? "bg-[var(--bg-4)] text-foreground"
+            : "bg-[var(--bg-3)] text-foreground border border-border",
           m.pending ? "opacity-60" : "",
         ].join(" ")}
       >

@@ -47,12 +47,12 @@ export default async function AuditDetailPage({
 
   return (
     <main className="max-w-4xl mx-auto p-6 text-sm">
-      <h1 className="text-2xl font-semibold mb-2">Audit · {audit.start_url}</h1>
-      <p className="text-gray-600 mb-1">
+      <h1 className="text-2xl font-semibold mb-2 text-foreground">Audit · {audit.start_url}</h1>
+      <p className="text-muted-foreground mb-1">
         Status: {audit.status} · Started: {audit.started_at ?? "—"} · Completed:{" "}
         {audit.completed_at ?? "—"}
       </p>
-      <p className="text-gray-600 mb-6">
+      <p className="text-muted-foreground mb-6">
         Pages crawled: {audit.max_pages} · Findings: {counts.findings} · Actions:{" "}
         {counts.actions}
       </p>
@@ -61,10 +61,10 @@ export default async function AuditDetailPage({
       {summary ? (
         <p className="mb-4 whitespace-pre-wrap">{summary}</p>
       ) : (
-        <p className="mb-4 text-gray-500">No summary recorded.</p>
+        <p className="mb-4 text-muted-foreground">No summary recorded.</p>
       )}
       {actions.length === 0 ? (
-        <p className="text-gray-500">No actions recorded.</p>
+        <p className="text-muted-foreground">No actions recorded.</p>
       ) : (
         <table className="w-full border-collapse text-left mb-6">
           <thead>
@@ -103,7 +103,7 @@ export default async function AuditDetailPage({
               {items.map((f) => (
                 <li key={f.id} className="mb-1">
                   <span className="font-medium">{f.category}</span>: {f.finding} →{" "}
-                  <span className="text-gray-700">{f.recommendation}</span>
+                  <span className="text-muted-foreground">{f.recommendation}</span>
                 </li>
               ))}
             </ul>

@@ -40,7 +40,7 @@ export function Form({ schema, uiSchema, submit, onAction }: Props) {
   );
 
   return (
-    <div className="rounded-md border border-gray-200 bg-white p-4">
+    <div className="rounded-[2px] border border-border bg-card p-4">
       <RjsfForm
         schema={schema as RJSFSchema}
         uiSchema={uiSchema as UiSchema | undefined}

@@ -18,7 +18,7 @@ export function Markdown({ text }: MarkdownProps) {
   const html = React.useMemo(() => sanitizeMarkdown(text), [text]);
   return (
     <div
-      className="prose prose-sm max-w-none whitespace-pre-wrap text-gray-800"
+      className="prose prose-sm max-w-none whitespace-pre-wrap text-foreground"
       dangerouslySetInnerHTML={{ __html: html }}
     />
   );

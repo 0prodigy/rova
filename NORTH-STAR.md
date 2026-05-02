@@ -99,14 +99,14 @@ Phases run in dependency order. No dates. Update each subsection after every shi
 
 ### Phase 3 — Landing + first sale
 
-- **Status:** in progress (entry criteria met)
+- **Status:** in progress (Slice 1 — foundation shipped)
 - **Entry criteria:** Phase 2 exit criteria all checked.
 - **Exit criteria:**
   - [ ] Marketing page + pricing live.
   - [ ] Payment (Razorpay or Stripe — both already in v2) wired end-to-end.
   - [ ] Basic analytics (PostHog or equivalent) live.
   - [ ] At least one product sold to a paying user.
-- **Last update:** 2026-05-02 — Phase 2 closed; entering Phase 3. Razorpay billing skeleton (TEST mode), /settings, plan-enforcement gate live; remaining Phase 3 items: marketing/pricing, analytics, first sale.
+- **Last update:** 2026-05-02 — Slice 3-1 foundation: shared ui-primitives (12 components), dark-token sweep across app/src/app/** + ui-surface/** catalog, four-region shell on /g/[goal_id] (Sidebar + ChatRail + UiSurface + AgentContextRail + cmd-K). Build green, 139/139 tests pass. Foundation for parallel worktrees A/B/C.
 
 ### Phase 4+ — Add products
 

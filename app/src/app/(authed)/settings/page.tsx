@@ -147,7 +147,7 @@ export default async function SettingsPage() {
     <main className="mx-auto max-w-4xl p-6 text-sm">
       <header className="mb-4 flex items-center justify-between">
         <h1 className="sr-only">Settings</h1>
-        <div className="text-xs text-gray-500">
+        <div className="text-xs text-muted-foreground">
           v{surface.current_version} · {surface.updated_at}
         </div>
       </header>
@@ -188,9 +188,9 @@ async function countRunsThisPeriod(
 function renderError(message: string) {
   return (
     <main className="mx-auto max-w-4xl p-6 text-sm">
-      <h1 className="text-2xl font-semibold text-gray-900">Settings</h1>
+      <h1 className="text-2xl font-semibold text-foreground">Settings</h1>
       <div
-        className="mt-4 rounded-md border border-red-200 bg-red-50 p-4 text-red-800"
+        className="mt-4 rounded-[2px] border border-[var(--red)]/40 bg-[var(--bg-2)] p-4 text-[var(--red)]"
         role="alert"
       >
         Failed to load: {message}

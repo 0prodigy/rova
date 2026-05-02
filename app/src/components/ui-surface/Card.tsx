@@ -8,9 +8,9 @@ type Props = CardProps & {
 
 export function Card({ title, body, renderChild }: Props) {
   return (
-    <div className="rounded-md border border-gray-200 bg-white p-4">
+    <div className="rounded-[2px] border border-border bg-card p-4">
       {title ? (
-        <div className="mb-3 text-sm font-semibold text-gray-900">{title}</div>
+        <div className="mb-3 text-sm font-semibold text-foreground">{title}</div>
       ) : null}
       <div className="space-y-3">
         {body.map((id) => (

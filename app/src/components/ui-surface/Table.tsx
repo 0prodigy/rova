@@ -13,7 +13,7 @@ function formatCell(value: unknown, type?: string): React.ReactNode {
         href={value}
         target="_blank"
         rel="noopener noreferrer"
-        className="text-blue-700 underline"
+        className="text-primary hover:underline"
       >
         {value}
       </a>
@@ -32,26 +32,26 @@ export function Table({ columns, rows, pagination }: TableProps) {
     visibleRows = rows.slice(start, start + pageSize);
   }
   return (
-    <div className="overflow-x-auto rounded-md border border-gray-200">
-      <table className="min-w-full divide-y divide-gray-200 text-sm">
-        <thead className="bg-gray-50">
+    <div className="overflow-x-auto rounded-[2px] border border-border">
+      <table className="min-w-full divide-y divide-border text-sm">
+        <thead className="bg-[var(--bg-3)]">
           <tr>
             {columns.map((col) => (
               <th
                 key={col.key}
                 scope="col"
-                className="px-3 py-2 text-left font-medium text-gray-700"
+                className="px-3 py-2 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground"
               >
                 {col.label}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-gray-100 bg-white">
+        <tbody className="divide-y divide-border bg-card">
           {visibleRows.length === 0 ? (
             <tr>
               <td
-                className="px-3 py-3 text-gray-500"
+                className="px-3 py-3 text-muted-foreground"
                 colSpan={columns.length || 1}
               >
                 No rows.
@@ -59,9 +59,9 @@ export function Table({ columns, rows, pagination }: TableProps) {
             </tr>
           ) : (
             visibleRows.map((row, i) => (
-              <tr key={i}>
+              <tr key={i} className="hover:bg-[var(--bg-3)] transition-colors">
                 {columns.map((col) => (
-                  <td key={col.key} className="px-3 py-2 text-gray-800">
+                  <td key={col.key} className="px-3 py-2 text-foreground">
                     {formatCell(row[col.key], col.type)}
                   </td>
                 ))}
@@ -71,7 +71,7 @@ export function Table({ columns, rows, pagination }: TableProps) {
         </tbody>
       </table>
       {pageSize && rows.length > pageSize ? (
-        <div className="border-t border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
+        <div className="border-t border-border bg-[var(--bg-3)] px-3 py-2 text-xs text-muted-foreground">
           Page {page} · showing {visibleRows.length} of {rows.length}
         </div>
       ) : null}

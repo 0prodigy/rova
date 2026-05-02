@@ -23,7 +23,7 @@ export function Image({ src, alt, width, height }: ImageProps) {
     }
     return (
       <div
-        className="flex items-center justify-center rounded-md border border-dashed border-gray-300 bg-gray-50 p-4 text-xs text-gray-500"
+        className="flex items-center justify-center rounded-[2px] border border-dashed border-border bg-[var(--bg-2)] p-4 text-xs text-muted-foreground"
         style={{ width: width ?? "auto", height: height ?? 96 }}
         role="img"
         aria-label={alt}
@@ -39,7 +39,7 @@ export function Image({ src, alt, width, height }: ImageProps) {
       alt={alt}
       width={width}
       height={height}
-      className="max-w-full rounded-md border border-gray-200"
+      className="max-w-full rounded-[2px] border border-border"
     />
   );
 }

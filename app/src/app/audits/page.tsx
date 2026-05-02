@@ -19,17 +19,17 @@ export default async function AuditsIndexPage() {
   const audits = await listAudits(supabase);
   return (
     <main className="max-w-4xl mx-auto p-6 text-sm">
-      <h1 className="text-2xl font-semibold mb-4">Audits</h1>
+      <h1 className="text-2xl font-semibold mb-4 text-foreground">Audits</h1>
       {audits.length === 0 ? (
-        <p className="text-gray-500">No audits yet.</p>
+        <p className="text-muted-foreground">No audits yet.</p>
       ) : (
         <ul className="space-y-2">
           {audits.map((a) => (
             <li key={a.id}>
-              <Link href={`/audits/${a.id}`} className="text-blue-700 underline">
+              <Link href={`/audits/${a.id}`} className="text-primary hover:underline">
                 {a.start_url}
               </Link>{" "}
-              <span className="text-gray-500">
+              <span className="text-muted-foreground">
                 · {a.status} · {a.started_at ?? "—"} · {a.max_pages} pages · {a.id}
               </span>
             </li>

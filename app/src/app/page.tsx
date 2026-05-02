@@ -100,9 +100,9 @@ export default async function Home() {
 function renderError(message: string) {
   return (
     <main className="mx-auto max-w-2xl p-6 text-sm">
-      <h1 className="text-2xl font-semibold text-gray-900">Rova</h1>
+      <h1 className="text-2xl font-semibold text-foreground">Rova</h1>
       <div
-        className="mt-4 rounded-md border border-red-200 bg-red-50 p-4 text-red-800"
+        className="mt-4 rounded-[2px] border border-[var(--red)]/40 bg-[var(--bg-2)] p-4 text-[var(--red)]"
         role="alert"
       >
         Failed to start a new audit: {message}

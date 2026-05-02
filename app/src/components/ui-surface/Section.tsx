@@ -11,7 +11,7 @@ export function Section({ title, children, renderChild }: Props) {
   return (
     <section className="mb-6 space-y-3">
       {title ? (
-        <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
+        <h2 className="text-lg font-semibold text-foreground">{title}</h2>
       ) : null}
       <div className="space-y-3">
         {children.map((id) => (

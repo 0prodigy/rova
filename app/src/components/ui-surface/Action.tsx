@@ -12,12 +12,11 @@ type Props = ActionProps & {
 };
 
 const KIND_CLASS: Record<ActionProps["kind"], string> = {
-  primary:
-    "bg-blue-600 text-white hover:bg-blue-700 focus-visible:outline-blue-600",
+  primary: "bg-primary text-primary-foreground hover:opacity-90",
   secondary:
-    "bg-white text-gray-900 ring-1 ring-inset ring-gray-300 hover:bg-gray-50",
+    "border border-border bg-card hover:bg-[var(--bg-3)] text-foreground",
   danger:
-    "bg-red-600 text-white hover:bg-red-700 focus-visible:outline-red-600",
+    "border border-[var(--red)]/40 bg-[color-mix(in_srgb,var(--red)_10%,transparent)] text-[var(--red)] hover:bg-[color-mix(in_srgb,var(--red)_20%,transparent)]",
 };
 
 export function Action({ label, kind, onClick, onAction }: Props) {
@@ -28,7 +27,7 @@ export function Action({ label, kind, onClick, onAction }: Props) {
     <button
       type="button"
       onClick={handleClick}
-      className={`inline-flex items-center rounded-md px-3 py-1.5 text-sm font-medium shadow-sm transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${KIND_CLASS[kind]}`}
+      className={`inline-flex items-center rounded-[2px] px-3 py-1.5 text-sm font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${KIND_CLASS[kind]}`}
     >
       {label}
     </button>

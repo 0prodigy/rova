@@ -26,7 +26,7 @@ export type SurfaceProps = {
 function ErrorCard({ message }: { message: string }) {
   return (
     <div
-      className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+      className="rounded-[2px] border border-[var(--red)]/40 bg-[var(--bg-2)] p-4 text-sm text-[var(--red)]"
       role="alert"
     >
       <div className="font-semibold">Surface render error</div>
