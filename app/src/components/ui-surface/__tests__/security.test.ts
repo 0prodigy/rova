@@ -61,7 +61,7 @@ describe("isAllowedImageHost", () => {
   it("allows *.supabase.co subdomains", () => {
     expect(isAllowedImageHost("https://abc.supabase.co/x.png")).toBe(true);
     expect(
-      isAllowedImageHost("https://<project-ref>.supabase.co/x.png"),
+      isAllowedImageHost("https://example-project-ref.supabase.co/x.png"),
     ).toBe(true);
   });
 
