@@ -30,7 +30,9 @@ phase tracker (`NORTH-STAR.md`):
   wiring yet; no product has been sold to a real paying user.
 - **Scaffold, not implemented:** platform adapters (LinkedIn, Instagram, etc.) — env vars and
   ADRs exist for these but no code ships yet. Treat anything under "Future candidates" in
-  `NORTH-STAR.md`'s product roster as not started.
+  `NORTH-STAR.md`'s product roster as not started. (Caveat: `rova-agent/src/rova_agent/adapters/providers/`
+  already holds substantial working LinkedIn provider code — it's just never registered in
+  `adapters/config.py`, so none of it runs today.)
 
 `rova-agent/README.md` and root `DEPLOYMENT.md` predate the pivot (they describe an
 Agno/Modal-based architecture this repo no longer uses) and are kept only as historical
@@ -84,7 +86,8 @@ rova/
     litellm/              LiteLLM router config (3 model roles)
     otel-collector/       OTel collector config (→ Langfuse OTLP)
     envoy/                Egress proxy, deny-all default
-    supabase/migrations/  Core DB migrations (26 files, 005–030)
+    supabase/migrations/  Legacy DB migrations (26 files, 005–030) — superseded, not applied by make/CI
+  supabase/migrations/    Actually-applied DB migrations (10 files) — wired into make migrate + apply-local-migrations.sh
   scripts/                Dev + CI scripts (build, dev-up/down, seed, smoke tests)
   agent-workspace/        Planning docs, ADRs, phase tracker, per-task outputs
   docker-compose.yml      Core OSS stack
@@ -103,4 +106,4 @@ kept as-is because it's the actual design record, not added-after-the-fact docum
 
 ## License
 
-No license file yet — all rights reserved by default until one is added.
+MIT — see [LICENSE](LICENSE).
