@@ -61,6 +61,11 @@ __pycache__
 *.pyzwz
 *.pyzwzw
 
+# Python tooling caches (ruff, pytest — rova-agent)
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+
 
 .dev-logs
 screenshots/
@@ -81,10 +86,16 @@ app/.env*
 # Supabase CLI local state
 supabase/.branches/
 supabase/.temp/
+app/supabase/.branches/
+app/supabase/.temp/
 
 # Claude Code scheduler lock
 .claude/scheduled_tasks.lock
 .env.development.local
+
+# Claude Code local-only state (machine-specific; agents/launch.json ARE checked in)
+.claude/settings.local.json
+.claude/worktrees/
 
 # playwright-mcp browser snapshots/console logs (validator runs)
 .playwright-mcp/

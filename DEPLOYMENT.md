@@ -1,5 +1,9 @@
 # Rova Deployment Guide
 
+> **Pre-pivot document, kept for history only.** This predates the pivot recorded in the root
+> `README.md` / `NORTH-STAR.md` (e.g. it references Modal.com and a `schema.sql` layout that no
+> longer exists). **`DEPLOY.md` is the current deployment guide.**
+
 ## Quick Start (EC2)
 
 ### Prerequisites

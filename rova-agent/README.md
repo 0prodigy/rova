@@ -1,5 +1,10 @@
 # rova-agent
 
+> **Pre-pivot document.** This describes the original Agno + Modal architecture from before
+> the pivot recorded in the root `README.md` / `NORTH-STAR.md`. The runtime now used is
+> FastAPI + LangGraph, deployed via `docker-compose.yml`, not Modal. Kept for history; see the
+> root `README.md` and `DEPLOY.md` for the current setup.
+
 Rova AI agent runtime: FastAPI + [Agno](https://github.com/agno-agi/agno) + [Inngest](https://www.inngest.com) + [Modal](https://modal.com).
 
 ## Architecture
